@@ -7,19 +7,6 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.command.CommandSource;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import net.minecraft.world.poi.PointOfInterestType;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -29,6 +16,17 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 
 /// `/ddv blocks [text]`: which blocks are already bound to a point of interest. A block state belongs
 /// to exactly one POI, so the taken blocks (a few dozen) are listed and everything else is free.
@@ -39,47 +37,46 @@ public final class BlocksCommand {
     /// Beds alone are sixteen blocks on one point of interest.
     private static final int MAX_BLOCKS_PER_POI = 6;
 
-    private static final SuggestionProvider<ServerCommandSource> BLOCK_IDS = (context, builder) -> CommandSource.suggestIdentifiers(Registries.BLOCK.getIds(), builder);
+    private static final SuggestionProvider<CommandSourceStack> BLOCK_IDS = (context, builder) -> SharedSuggestionProvider.suggestResource(BuiltInRegistries.BLOCK.keySet(), builder);
 
     private BlocksCommand() {}
 
-    public static LiteralArgumentBuilder<ServerCommandSource> node() {
-        return CommandManager.literal("blocks")
+    public static LiteralArgumentBuilder<CommandSourceStack> node() {
+        return Commands.literal("blocks")
                 .executes(Framed.framed(BlocksCommand::taken))
-                .then(CommandManager.argument("filter", StringArgumentType.greedyString())
+                .then(Commands.argument("filter", StringArgumentType.greedyString())
                         .suggests(BLOCK_IDS)
                         .executes(Framed.framed(BlocksCommand::search)));
     }
 
-    /// Every taken block grouped by the point of interest that holds it, vanilla, ours or another mod's.
-    private static int taken(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
+    private static int taken(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
         Map<String, Set<String>> byPoi = takenByPoi();
 
         int blocks = byPoi.values().stream().mapToInt(Set::size).sum();
-        source.sendFeedback(() -> Text.literal(blocks + " block(s) already belong to "
+        source.sendSuccess(() -> Component.literal(blocks + " block(s) already belong to "
                         + byPoi.size() + " point(s) of interest. Blocks that generate naturally are not listed and need "
                         + "\"allow_natural_block\": true.")
-                .formatted(Formatting.WHITE), false);
+                .withStyle(ChatFormatting.WHITE), false);
 
         for (Map.Entry<String, Set<String>> entry : byPoi.entrySet()) {
-            source.sendFeedback(() -> Text.literal(entry.getKey()).formatted(Formatting.RED)
-                    .append(Text.literal("  " + shorten(entry.getValue())).formatted(Formatting.GRAY)), false);
+            source.sendSuccess(() -> Component.literal(entry.getKey()).withStyle(ChatFormatting.RED)
+                    .append(Component.literal("  " + shorten(entry.getValue())).withStyle(ChatFormatting.GRAY)), false);
         }
 
-        source.sendFeedback(() -> Text.literal("/ddv blocks <text> checks a single block, or every "
-                + "block whose id contains that text.").formatted(Formatting.DARK_GRAY), false);
+        source.sendSuccess(() -> Component.literal("/ddv blocks <text> checks a single block, or every "
+                + "block whose id contains that text.").withStyle(ChatFormatting.DARK_GRAY), false);
         return blocks;
     }
 
     private static Map<String, Set<String>> takenByPoi() {
         Map<String, Set<String>> byPoi = new TreeMap<>();
-        for (Map.Entry<BlockState, RegistryEntry<PointOfInterestType>> entry
+        for (Map.Entry<BlockState, Holder<PoiType>> entry
                 : PointOfInterestTypesAccessor.ddv$poiStatesToType().entrySet()) {
-            String poi = entry.getValue().getKey()
-                    .map(key -> key.getValue().toString())
+            String poi = entry.getValue().unwrapKey()
+                    .map(key -> key.identifier().toString())
                     .orElse("an unnamed point of interest");
-            Identifier block = Registries.BLOCK.getId(entry.getKey().getBlock());
+            Identifier block = BuiltInRegistries.BLOCK.getKey(entry.getKey().getBlock());
             byPoi.computeIfAbsent(poi, key -> new TreeSet<>()).add(block.toString());
         }
         return byPoi;
@@ -94,17 +91,17 @@ public final class BlocksCommand {
     }
 
     /// Free or taken for every block whose id contains the text.
-    private static int search(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
+    private static int search(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
         String filter = StringArgumentType.getString(context, "filter").trim().toLowerCase(Locale.ROOT);
 
-        List<Identifier> matches = Registries.BLOCK.getIds().stream()
+        List<Identifier> matches = BuiltInRegistries.BLOCK.keySet().stream()
                 .filter(id -> id.toString().contains(filter))
                 .sorted(Comparator.comparing(Identifier::toString))
                 .toList();
 
         if (matches.isEmpty()) {
-            source.sendError(Text.literal("No block id contains \"" + filter + "\"."));
+            source.sendFailure(Component.literal("No block id contains \"" + filter + "\"."));
             return 0;
         }
 
@@ -115,26 +112,26 @@ public final class BlocksCommand {
             if (owner.isEmpty() && !natural) {
                 free++;
             }
-            Formatting colour = owner.isPresent() ? Formatting.RED : natural ? Formatting.YELLOW : Formatting.GREEN;
+            ChatFormatting colour = owner.isPresent() ? ChatFormatting.RED : natural ? ChatFormatting.YELLOW : ChatFormatting.GREEN;
             String suffix = owner.map(who -> "  taken by " + who)
                     .orElse(natural ? "  generates naturally, needs \"allow_natural_block\": true" : "  free");
-            source.sendFeedback(() -> Text.literal(id.toString()).formatted(colour)
-                    .append(Text.literal(suffix).formatted(Formatting.GRAY)), false);
+            source.sendSuccess(() -> Component.literal(id.toString()).withStyle(colour)
+                    .append(Component.literal(suffix).withStyle(ChatFormatting.GRAY)), false);
         }
 
         if (matches.size() > MAX_LINES) {
-            source.sendFeedback(() -> Text.literal("and " + (matches.size() - MAX_LINES)
-                    + " more, narrow the text down").formatted(Formatting.DARK_GRAY), false);
+            source.sendSuccess(() -> Component.literal("and " + (matches.size() - MAX_LINES)
+                    + " more, narrow the text down").withStyle(ChatFormatting.DARK_GRAY), false);
         }
         if (matches.size() == 1 && free == 1) {
-            source.sendFeedback(() -> Text.literal("\"workstation\": \"" + matches.get(0) + "\"")
-                    .formatted(Formatting.YELLOW), false);
+            source.sendSuccess(() -> Component.literal("\"workstation\": \"" + matches.get(0) + "\"")
+                    .withStyle(ChatFormatting.YELLOW), false);
         }
         return free;
     }
 
     private static Optional<String> ownerOf(Identifier id) {
-        Optional<Block> block = Registries.BLOCK.getOptionalValue(id);
+        Optional<Block> block = BuiltInRegistries.BLOCK.getOptional(id);
         if (block.isEmpty()) {
             return Optional.of("no such block");
         }

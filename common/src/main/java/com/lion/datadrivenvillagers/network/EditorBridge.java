@@ -23,7 +23,7 @@ public final class EditorBridge {
         reporter = result;
     }
 
-    /// Refuses a json too deep for the screen to later write back out; the server may hold one from any source.
+    /// Refuses a json tree too deep to write back.
     public static void open(EditorOpenPayload payload) {
         if (opener == null) {
             return;

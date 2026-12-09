@@ -3,13 +3,11 @@ package com.lion.datadrivenvillagers.network;
 import com.lion.datadrivenvillagers.DataDrivenVillagers;
 import com.lion.datadrivenvillagers.TexturedDefinition;
 import com.lion.datadrivenvillagers.profession.HatKind;
-
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 
 /// Client-side store of the looks the server sent. Server wins: while {@link #active()} the renderer
 /// asks here first and the client's own config folder only fills gaps. Cleared on disconnect.
@@ -90,8 +88,8 @@ public final class SyncedLooks {
 
     private static boolean registered(LookPayload.Kind kind, Identifier target) {
         return kind == LookPayload.Kind.PROFESSION
-                ? Registries.VILLAGER_PROFESSION.containsId(target)
-                : Registries.VILLAGER_TYPE.containsId(target);
+                ? BuiltInRegistries.VILLAGER_PROFESSION.containsKey(target)
+                : BuiltInRegistries.VILLAGER_TYPE.containsKey(target);
     }
 
     /// Back to the client's own folder. Called when the client leaves a world.
@@ -107,7 +105,7 @@ public final class SyncedLooks {
         generation++;
     }
 
-    /// While true, an id absent from both maps has no definition on the server, so vanilla is right.
+    /// While true, an id absent from both maps has no definition on the server.
     public static boolean active() {
         return active;
     }

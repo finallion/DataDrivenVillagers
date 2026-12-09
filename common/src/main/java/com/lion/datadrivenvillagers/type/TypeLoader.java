@@ -11,17 +11,6 @@ import com.lion.datadrivenvillagers.ReloadOutcome;
 import com.lion.datadrivenvillagers.mixin.VillagerTypeAccessor;
 import com.lion.datadrivenvillagers.platform.ConfigDirectory;
 import com.lion.datadrivenvillagers.platform.RegistryHelper;
-
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.tag.TagKey;
-import net.minecraft.util.Identifier;
-import net.minecraft.village.VillagerType;
-import net.minecraft.world.biome.Biome;
-
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -35,6 +24,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.npc.villager.VillagerType;
+import net.minecraft.world.level.biome.Biome;
 
 /// Reads every villager type file during startup, registers the type and claims its biomes in
 /// `VillagerType.BIOME_TO_TYPE`. Named biomes are claimed at registration; tag members only exist once
@@ -46,15 +44,15 @@ public final class TypeLoader {
 
     private static final List<TypeDefinition> PARSED = new ArrayList<>();
 
-    /// Who held a biome before we took it, recorded once on first claim, never overwritten by a later one.
-    private static final Map<RegistryKey<Biome>, Optional<RegistryKey<VillagerType>>> DISPLACED =
+    /// The previous owner of a biome. Recorded on the first claim only.
+    private static final Map<ResourceKey<Biome>, Optional<ResourceKey<VillagerType>>> DISPLACED =
             new HashMap<>();
 
     /// Every biome DDV currently claims, kept apart from `BIOME_TO_TYPE` so a release knows what to give back.
-    private static volatile Map<RegistryKey<Biome>, RegistryKey<VillagerType>> ownClaims = Map.of();
+    private static volatile Map<ResourceKey<Biome>, ResourceKey<VillagerType>> ownClaims = Map.of();
 
     /// The subset of `ownClaims` claimed through `biomes`, not through a tag; read by worldgen threads.
-    private static volatile Map<RegistryKey<Biome>, RegistryKey<VillagerType>> namedClaims = Map.of();
+    private static volatile Map<ResourceKey<Biome>, ResourceKey<VillagerType>> namedClaims = Map.of();
 
     private static boolean prepared;
 
@@ -110,24 +108,24 @@ public final class TypeLoader {
 
     /// A biome named outright wins over whatever held it, vanilla included.
     private static void claimNamedBiomes(Claims claims, TypeDefinition definition) {
-        RegistryKey<VillagerType> type = RegistryKey.of(RegistryKeys.VILLAGER_TYPE, definition.id());
+        ResourceKey<VillagerType> type = ResourceKey.create(Registries.VILLAGER_TYPE, definition.id());
         for (Identifier biome : definition.biomes()) {
-            RegistryKey<Biome> key = RegistryKey.of(RegistryKeys.BIOME, biome);
-            RegistryKey<VillagerType> previous = claims.biomeToType.put(key, type);
+            ResourceKey<Biome> key = ResourceKey.create(Registries.BIOME, biome);
+            ResourceKey<VillagerType> previous = claims.biomeToType.put(key, type);
             remember(key, previous);
             claims.own.put(key, type);
             claims.named.put(key, type);
             claims.changed = true;
             if (previous != null && !previous.equals(type)) {
                 DataDrivenVillagers.LOGGER.info("Villager type {} takes biome {} from {}",
-                        definition.id(), biome, previous.getValue());
+                        definition.id(), biome, previous.identifier());
             }
         }
     }
 
     /// Skips recording when the previous owner is one of ours, so a reload restores the true original.
-    private static void remember(RegistryKey<Biome> biome, RegistryKey<VillagerType> previous) {
-        if (previous != null && TypeRegistry.get(previous.getValue()).isPresent()) {
+    private static void remember(ResourceKey<Biome> biome, ResourceKey<VillagerType> previous) {
+        if (previous != null && TypeRegistry.get(previous.identifier()).isPresent()) {
             return;
         }
         DISPLACED.putIfAbsent(biome, Optional.ofNullable(previous));
@@ -140,10 +138,10 @@ public final class TypeLoader {
                 continue;
             }
 
-            RegistryKey<VillagerType> type = RegistryKey.of(RegistryKeys.VILLAGER_TYPE, definition.id());
+            ResourceKey<VillagerType> type = ResourceKey.create(Registries.VILLAGER_TYPE, definition.id());
             int claimed = 0;
             for (Identifier biome : biomes) {
-                RegistryKey<Biome> key = RegistryKey.of(RegistryKeys.BIOME, biome);
+                ResourceKey<Biome> key = ResourceKey.create(Registries.BIOME, biome);
                 if (claims.biomeToType.putIfAbsent(key, type) == null) {
                     claimed++;
                     remember(key, null);
@@ -160,7 +158,7 @@ public final class TypeLoader {
     }
 
     /// Read by the NeoForge mixin. Empty for a biome DDV claims only through a tag; the data map answers there.
-    public static Optional<RegistryKey<VillagerType>> ownClaim(RegistryKey<Biome> biome) {
+    public static Optional<ResourceKey<VillagerType>> ownClaim(ResourceKey<Biome> biome) {
         return Optional.ofNullable(namedClaims.get(biome));
     }
 
@@ -228,8 +226,8 @@ public final class TypeLoader {
 
     /// Gives back each biome DDV still holds; a biome another mod took since then stays with that mod.
     private static void releaseBiomes(Claims claims) {
-        for (Map.Entry<RegistryKey<Biome>, RegistryKey<VillagerType>> claim : claims.own.entrySet()) {
-            RegistryKey<Biome> biome = claim.getKey();
+        for (Map.Entry<ResourceKey<Biome>, ResourceKey<VillagerType>> claim : claims.own.entrySet()) {
+            ResourceKey<Biome> biome = claim.getKey();
             if (!claim.getValue().equals(claims.biomeToType.get(biome))) {
                 continue;
             }
@@ -241,11 +239,11 @@ public final class TypeLoader {
         claims.named.clear();
     }
 
-    /// Server stop hook: a tag claim from a past world must not survive into the next one.
+    /// Server stop hook. Releases the tag claims of the stopped world.
     public static void releaseTagClaims() {
         Claims claims = Claims.ofCurrent();
-        for (Map.Entry<RegistryKey<Biome>, RegistryKey<VillagerType>> claim : new HashMap<>(claims.own).entrySet()) {
-            RegistryKey<Biome> biome = claim.getKey();
+        for (Map.Entry<ResourceKey<Biome>, ResourceKey<VillagerType>> claim : new HashMap<>(claims.own).entrySet()) {
+            ResourceKey<Biome> biome = claim.getKey();
             if (claims.named.containsKey(biome) || !claim.getValue().equals(claims.biomeToType.get(biome))) {
                 continue;
             }
@@ -258,22 +256,22 @@ public final class TypeLoader {
     }
 
     /// Tag hook of both loaders; publishes only when a tag filled a free biome.
-    public static void claimTags(RegistryWrapper<Biome> biomes) {
+    public static void claimTags(HolderLookup<Biome> biomes) {
         Claims claims = Claims.ofCurrent();
         claimTags(claims, biomes);
         claims.publish();
     }
 
     /// Resolved once per tag; {@link #claimTaggedBiomes} hands the members to every type naming it.
-    private static void claimTags(Claims claims, RegistryWrapper<Biome> biomes) {
+    private static void claimTags(Claims claims, HolderLookup<Biome> biomes) {
         Set<Identifier> tags = new LinkedHashSet<>();
         TypeRegistry.withBiomeTags().forEach(definition -> tags.addAll(definition.biomeTags()));
 
         for (Identifier tagId : tags) {
-            biomes.getOptional(TagKey.of(RegistryKeys.BIOME, tagId)).ifPresent(tag -> {
+            biomes.get(TagKey.create(Registries.BIOME, tagId)).ifPresent(tag -> {
                 List<Identifier> members = new ArrayList<>();
-                for (RegistryEntry<Biome> entry : tag) {
-                    entry.getKey().ifPresent(key -> members.add(key.getValue()));
+                for (Holder<Biome> entry : tag) {
+                    entry.unwrapKey().ifPresent(key -> members.add(key.identifier()));
                 }
                 claimTaggedBiomes(claims, tagId, members);
             });
@@ -282,14 +280,14 @@ public final class TypeLoader {
 
     /// Copies of the biome map and both claim maps; worldgen threads see the result in one swap each.
     private static final class Claims {
-        private final Map<RegistryKey<Biome>, RegistryKey<VillagerType>> biomeToType;
-        private final Map<RegistryKey<Biome>, RegistryKey<VillagerType>> own;
-        private final Map<RegistryKey<Biome>, RegistryKey<VillagerType>> named;
+        private final Map<ResourceKey<Biome>, ResourceKey<VillagerType>> biomeToType;
+        private final Map<ResourceKey<Biome>, ResourceKey<VillagerType>> own;
+        private final Map<ResourceKey<Biome>, ResourceKey<VillagerType>> named;
         private boolean changed;
 
-        private Claims(Map<RegistryKey<Biome>, RegistryKey<VillagerType>> biomeToType,
-                       Map<RegistryKey<Biome>, RegistryKey<VillagerType>> own,
-                       Map<RegistryKey<Biome>, RegistryKey<VillagerType>> named) {
+        private Claims(Map<ResourceKey<Biome>, ResourceKey<VillagerType>> biomeToType,
+                       Map<ResourceKey<Biome>, ResourceKey<VillagerType>> own,
+                       Map<ResourceKey<Biome>, ResourceKey<VillagerType>> named) {
             this.biomeToType = biomeToType;
             this.own = own;
             this.named = named;

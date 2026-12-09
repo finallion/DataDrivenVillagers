@@ -1,16 +1,15 @@
 package com.lion.datadrivenvillagers.platform;
 
 import dev.architectury.injectables.annotations.ExpectPlatform;
-
-import net.minecraft.util.Identifier;
-import net.minecraft.village.VillagerProfession;
-import net.minecraft.village.VillagerType;
-import net.minecraft.world.poi.PointOfInterestType;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.entity.npc.villager.VillagerType;
 
 public class RegistryHelper {
 
     @ExpectPlatform
-    public static PointOfInterestType registerPointOfInterestType(Identifier id, PointOfInterestType type) {
+    public static PoiType registerPointOfInterestType(Identifier id, PoiType type) {
         throw new AssertionError();
     }
 

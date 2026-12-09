@@ -1,20 +1,18 @@
 package com.lion.datadrivenvillagers.client.editor;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.Selectable;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.client.gui.widget.ElementListWidget;
-
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.ContainerObjectSelectionList;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.narration.NarratableEntry;
 
-/// One row per profession field. Vanilla handles scrolling, clipping and focus order.
-public final class EditorRowList extends ElementListWidget<EditorRowList.Row> {
+public final class EditorRowList extends ContainerObjectSelectionList<EditorRowList.Row> {
 
     private final int rowGutter;
 
-    public EditorRowList(MinecraftClient client, int width, int height, int y, int itemHeight, int rowGutter) {
+    public EditorRowList(Minecraft client, int width, int height, int y, int itemHeight, int rowGutter) {
         super(client, width, height, y, itemHeight);
         this.rowGutter = rowGutter;
     }
@@ -27,7 +25,7 @@ public final class EditorRowList extends ElementListWidget<EditorRowList.Row> {
 
     /// Vanilla's default sits past this list's own right edge; this keeps the bar inside it.
     @Override
-    protected int getScrollbarX() {
+    protected int scrollBarX() {
         return getRight() - 6;
     }
 
@@ -43,8 +41,8 @@ public final class EditorRowList extends ElementListWidget<EditorRowList.Row> {
 
     /// Vanilla keeps a field focused after it scrolls out of view; this drops focus so it stops eating keys.
     @Override
-    public void setScrollY(double amount) {
-        super.setScrollY(amount);
+    public void setScrollAmount(double amount) {
+        super.setScrollAmount(amount);
         Row focused = getFocused();
         int index = focused == null ? -1 : children().indexOf(focused);
         if (index >= 0 && (getRowBottom(index) < getY() || getRowTop(index) > getBottom())) {
@@ -62,38 +60,37 @@ public final class EditorRowList extends ElementListWidget<EditorRowList.Row> {
     }
 
     /// The list places both widgets again on every render, so scrolling needs no extra code.
-    public static final class Row extends ElementListWidget.Entry<Row> {
-        private final ClickableWidget label;
-        private final ClickableWidget field;
-        private final List<ClickableWidget> children;
+    public static final class Row extends ContainerObjectSelectionList.Entry<Row> {
+        private final AbstractWidget label;
+        private final AbstractWidget field;
+        private final List<AbstractWidget> children;
 
-        public Row(ClickableWidget label, ClickableWidget field) {
+        public Row(AbstractWidget label, AbstractWidget field) {
             this.label = label;
             this.field = field;
             this.children = List.of(label, field);
         }
 
-        public ClickableWidget field() {
+        public AbstractWidget field() {
             return field;
         }
 
         @Override
-        public List<? extends Element> children() {
+        public List<? extends GuiEventListener> children() {
             return children;
         }
 
         @Override
-        public List<? extends Selectable> selectableChildren() {
+        public List<? extends NarratableEntry> narratables() {
             return children;
         }
 
         @Override
-        public void render(DrawContext context, int index, int y, int x, int entryWidth, int entryHeight,
-                            int mouseX, int mouseY, boolean hovered, float tickDelta) {
-            label.setPosition(x, y);
-            field.setPosition(x + label.getWidth(), y);
-            label.render(context, mouseX, mouseY, tickDelta);
-            field.render(context, mouseX, mouseY, tickDelta);
+        public void extractContent(GuiGraphicsExtractor context, int mouseX, int mouseY, boolean hovered, float tickDelta) {
+            label.setPosition(getContentX(), getContentY());
+            field.setPosition(getContentX() + label.getWidth(), getContentY());
+            label.extractRenderState(context, mouseX, mouseY, tickDelta);
+            field.extractRenderState(context, mouseX, mouseY, tickDelta);
         }
     }
 }

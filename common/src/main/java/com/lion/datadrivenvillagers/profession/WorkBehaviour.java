@@ -6,7 +6,7 @@ import java.util.Arrays;
 import java.util.Locale;
 
 /// What a villager does at work. Vanilla gates the farmer's extra routine (harvest, plant, bone
-/// meal) on `matchesKey(FARMER)` in two places; `FARM` makes a profession of ours pass those checks.
+/// meal) on `Holder.is(FARMER)` checks; `FARM` makes a profession of ours pass those checks.
 public enum WorkBehaviour {
     /// Vanilla's routine for every non-farmer: go to the station, look busy, restock trades.
     STATION,

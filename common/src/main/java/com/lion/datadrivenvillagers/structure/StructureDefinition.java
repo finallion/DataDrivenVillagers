@@ -1,9 +1,8 @@
 package com.lion.datadrivenvillagers.structure;
 
-import net.minecraft.util.Identifier;
-
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 /// One parsed structure file: an nbt beside the json, or a plot drawn around a workstation block, and
 /// the village pools it goes into.
@@ -33,7 +32,7 @@ public record StructureDefinition(
             return pools;
         }
         return villages.stream()
-                .map(village -> Identifier.ofVanilla("village/" + village + "/" + pool))
+                .map(village -> Identifier.withDefaultNamespace("village/" + village + "/" + pool))
                 .toList();
     }
 
@@ -42,12 +41,12 @@ public record StructureDefinition(
         if (!generated()) {
             return id;
         }
-        return Identifier.of(id.getNamespace(), id.getPath() + "/" + PlotGenerator.villageOf(poolId));
+        return Identifier.fromNamespaceAndPath(id.getNamespace(), id.getPath() + "/" + PlotGenerator.villageOf(poolId));
     }
 
     /// The template `/ddv why` inspects: the first pool's.
     public Identifier firstTemplateId() {
         List<Identifier> pools = targetPools();
-        return pools.isEmpty() ? templateId(Identifier.ofVanilla("village/plains/houses")) : templateId(pools.get(0));
+        return pools.isEmpty() ? templateId(Identifier.withDefaultNamespace("village/plains/houses")) : templateId(pools.get(0));
     }
 }

@@ -22,7 +22,7 @@ public final class ScheduleParser {
 
     private static final int HALF_DAY = DAY_LENGTH / 2;
 
-    /// Vanilla's `Schedule.VILLAGER_DEFAULT` in 1.21.8, used as the fallback when `"schedule"` is removed.
+    /// Vanilla default plan, used when the file removes the schedule key.
     public static final ScheduleDefinition DEFAULT = new ScheduleDefinition("default", List.of(
             new ScheduleDefinition.Entry(10, ScheduleActivity.IDLE),
             new ScheduleDefinition.Entry(2000, ScheduleActivity.WORK),

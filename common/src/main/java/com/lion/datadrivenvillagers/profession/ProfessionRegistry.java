@@ -3,15 +3,13 @@ package com.lion.datadrivenvillagers.profession;
 import com.lion.datadrivenvillagers.CopyOnWrite;
 import com.lion.datadrivenvillagers.LoadError;
 import com.lion.datadrivenvillagers.LoadErrors;
-
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.util.Identifier;
-import net.minecraft.world.poi.PointOfInterestType;
-
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
 
 /// What the loader produced, for the client (texture, hat, name), the `/ddv` commands and reloads.
 /// Written during mod init and reloads only, read from the render thread as well in single player:
@@ -19,7 +17,7 @@ import java.util.Optional;
 public final class ProfessionRegistry {
 
     private static volatile Map<Identifier, ProfessionDefinition> definitions = Collections.emptyMap();
-    private static volatile Map<Identifier, RegistryEntry<PointOfInterestType>> poiEntries = Collections.emptyMap();
+    private static volatile Map<Identifier, Holder<PoiType>> poiEntries = Collections.emptyMap();
     private static final LoadErrors errors = new LoadErrors();
     private static volatile boolean anyVillageRestrictions = false;
 
@@ -27,7 +25,7 @@ public final class ProfessionRegistry {
     }
 
     /// Keyed by {@link ProfessionDefinition#target()}, so an override is found under the vanilla id.
-    public static void add(ProfessionDefinition definition, RegistryEntry<PointOfInterestType> poi) {
+    public static void add(ProfessionDefinition definition, Holder<PoiType> poi) {
         definitions = CopyOnWrite.with(definitions, definition.target(), definition);
 
         // Only our own job sites; an overridden profession's is already in the tag.
@@ -92,17 +90,17 @@ public final class ProfessionRegistry {
     }
 
     /// For the tag hook, since the job site sensor only looks at types tagged `acquirable_job_site`.
-    public static List<RegistryEntry<PointOfInterestType>> poiEntries() {
+    public static List<Holder<PoiType>> poiEntries() {
         return List.copyOf(poiEntries.values());
     }
 
     /// Called on the villager tick path; `poiEntries` holds the entries the loader registered.
-    public static boolean isOurs(RegistryEntry<PointOfInterestType> poi) {
+    public static boolean isOurs(Holder<PoiType> poi) {
         return poiEntries.containsValue(poi);
     }
 
     /// The job site this mod created for a profession; absent for an override.
-    public static Optional<RegistryEntry<PointOfInterestType>> poiEntry(Identifier target) {
+    public static Optional<Holder<PoiType>> poiEntry(Identifier target) {
         return Optional.ofNullable(poiEntries.get(target));
     }
 

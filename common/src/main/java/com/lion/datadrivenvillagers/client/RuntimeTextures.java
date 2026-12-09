@@ -5,13 +5,7 @@ import com.lion.datadrivenvillagers.DataDrivenVillagers;
 import com.lion.datadrivenvillagers.PngHeader;
 import com.lion.datadrivenvillagers.TexturedDefinition;
 import com.lion.datadrivenvillagers.network.SyncedLooks;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.client.texture.TextureManager;
-import net.minecraft.util.Identifier;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -23,11 +17,15 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.Identifier;
 
 /// Registers textures that are not in a resource pack (a png next to the json, or bytes a server
 /// sent) in the texture manager under the id vanilla derives from the registry id, which keeps our
 /// namespace. Lazy, on the first lookup from the clothing renderer: a client initializer runs inside
-/// the MinecraftClient constructor, before the texture manager exists.
+/// the Minecraft constructor, before the texture manager exists.
 public final class RuntimeTextures {
 
     /// Result per id, so an unreadable file is logged once and not retried every frame.
@@ -81,11 +79,11 @@ public final class RuntimeTextures {
 
     /// Queued to the render thread, since the texture manager only lives there.
     public static void destroyAll() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         client.execute(() -> {
             TextureManager textures = client.getTextureManager();
             for (Identifier id : REGISTERED) {
-                textures.destroyTexture(id);
+                textures.release(id);
             }
             REGISTERED.clear();
             SYNCED.clear();
@@ -120,9 +118,9 @@ public final class RuntimeTextures {
         if (SYNCED.isEmpty()) {
             return;
         }
-        TextureManager textures = MinecraftClient.getInstance().getTextureManager();
+        TextureManager textures = Minecraft.getInstance().getTextureManager();
         for (Identifier id : SYNCED) {
-            textures.destroyTexture(id);
+            textures.release(id);
             REGISTERED.remove(id);
         }
         SYNCED.clear();
@@ -141,10 +139,10 @@ public final class RuntimeTextures {
             }
 
             NativeImage image = NativeImage.read(in);
-            TextureManager textures = MinecraftClient.getInstance().getTextureManager();
+            TextureManager textures = Minecraft.getInstance().getTextureManager();
             // Registering over an existing id would leak the old image on the GPU after every reload.
-            textures.destroyTexture(id);
-            textures.registerTexture(id, new NativeImageBackedTexture(id::toString, image));
+            textures.release(id);
+            textures.register(id, new DynamicTexture(id::toString, image));
             REGISTERED.add(id);
             if (synced) {
                 SYNCED.add(id);

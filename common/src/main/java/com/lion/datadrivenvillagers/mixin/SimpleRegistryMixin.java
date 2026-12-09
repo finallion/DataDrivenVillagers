@@ -2,17 +2,6 @@ package com.lion.datadrivenvillagers.mixin;
 
 import com.lion.datadrivenvillagers.DataDrivenVillagers;
 import com.lion.datadrivenvillagers.profession.ProfessionRegistry;
-
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.SimpleRegistry;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.tag.PointOfInterestTypeTags;
-import net.minecraft.registry.tag.TagGroupLoader;
-import net.minecraft.registry.tag.TagKey;
-import net.minecraft.world.poi.PointOfInterestType;
-
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -23,66 +12,62 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.core.Holder;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.PoiTypeTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.tags.TagLoader;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
 
 /// Appends our points of interest to `minecraft:acquirable_job_site` while the tag is bound. The job
 /// site sensor only considers POIs in that tag, and the ids do not exist before the config folder is
-/// read, so a datapack tag file cannot carry them. Two hooks: `startTagReload` is the datapack path
-/// that reaches static registries, `setEntries` covers initial load and network sync.
-@Mixin(SimpleRegistry.class)
+/// read, so a datapack tag file cannot carry them. The hook sits on `prepareTagReload`, which covers
+/// server load, `/reload` and client sync.
+@Mixin(MappedRegistry.class)
 public abstract class SimpleRegistryMixin<T> {
 
     @Shadow
-    public abstract RegistryKey<? extends Registry<T>> getKey();
+    public abstract ResourceKey<? extends Registry<T>> key();
 
-    @ModifyVariable(method = "startTagReload", at = @At("HEAD"), argsOnly = true, ordinal = 0)
-    private TagGroupLoader.RegistryTags<T> datadrivenvillagers$addJobSitesOnReload(
-            TagGroupLoader.RegistryTags<T> registryTags) {
+    @ModifyVariable(method = "prepareTagReload", at = @At("HEAD"), argsOnly = true, ordinal = 0)
+    private TagLoader.LoadResult<T> datadrivenvillagers$addJobSitesOnReload(
+            TagLoader.LoadResult<T> registryTags) {
         if (!datadrivenvillagers$isPointOfInterestRegistry() || ProfessionRegistry.poiEntries().isEmpty()) {
             return registryTags;
         }
 
-        Map<TagKey<T>, List<RegistryEntry<T>>> tags = new HashMap<>(registryTags.tags());
+        Map<TagKey<T>, List<Holder<T>>> tags = new HashMap<>(registryTags.tags());
         TagKey<T> jobSites = datadrivenvillagers$acquirableJobSite();
-        List<RegistryEntry<T>> merged = new ArrayList<>(tags.getOrDefault(jobSites, List.of()));
+        List<Holder<T>> merged = new ArrayList<>(tags.getOrDefault(jobSites, List.of()));
         if (datadrivenvillagers$append(merged) == 0) {
             return registryTags;
         }
 
         tags.put(jobSites, List.copyOf(merged));
-        return new TagGroupLoader.RegistryTags<>(registryTags.key(), tags);
-    }
-
-    /// Mixin captures target arguments all or nothing, so the full parameter list follows the value.
-    @ModifyVariable(method = "setEntries", at = @At("HEAD"), argsOnly = true, ordinal = 0)
-    private List<RegistryEntry<T>> datadrivenvillagers$addJobSites(List<RegistryEntry<T>> value,
-                                                                  TagKey<T> tag,
-                                                                  List<RegistryEntry<T>> entries) {
-        if (!datadrivenvillagers$isPointOfInterestRegistry() || !PointOfInterestTypeTags.ACQUIRABLE_JOB_SITE.equals(tag)) {
-            return entries;
-        }
-
-        List<RegistryEntry<T>> merged = new ArrayList<>(entries);
-        return datadrivenvillagers$append(merged) == 0 ? entries : List.copyOf(merged);
+        return new TagLoader.LoadResult<>(registryTags.key(), tags);
     }
 
     @Unique
     private boolean datadrivenvillagers$isPointOfInterestRegistry() {
-        return RegistryKeys.POINT_OF_INTEREST_TYPE.equals(getKey());
+        return Registries.POINT_OF_INTEREST_TYPE.equals(key());
     }
 
     @SuppressWarnings("unchecked")
     @Unique
     private TagKey<T> datadrivenvillagers$acquirableJobSite() {
-        return (TagKey<T>) PointOfInterestTypeTags.ACQUIRABLE_JOB_SITE;
+        return (TagKey<T>) PoiTypeTags.ACQUIRABLE_JOB_SITE;
     }
 
     /// @return how many were new; a second pass over an already patched list adds nothing
     @SuppressWarnings("unchecked")
     @Unique
-    private int datadrivenvillagers$append(List<RegistryEntry<T>> target) {
+    private int datadrivenvillagers$append(List<Holder<T>> target) {
         int added = 0;
-        for (RegistryEntry<PointOfInterestType> entry : ProfessionRegistry.poiEntries()) {
-            RegistryEntry<T> cast = (RegistryEntry<T>) entry;
+        for (Holder<PoiType> entry : ProfessionRegistry.poiEntries()) {
+            Holder<T> cast = (Holder<T>) entry;
             if (!target.contains(cast)) {
                 target.add(cast);
                 added++;
@@ -91,7 +76,7 @@ public abstract class SimpleRegistryMixin<T> {
 
         if (added > 0) {
             DataDrivenVillagers.LOGGER.info("Added {} job site(s) to {}", added,
-                    PointOfInterestTypeTags.ACQUIRABLE_JOB_SITE.id());
+                    PoiTypeTags.ACQUIRABLE_JOB_SITE.location());
         }
         return added;
     }

@@ -1,54 +1,21 @@
 package com.lion.datadrivenvillagers.profession;
 
-import com.lion.datadrivenvillagers.DataDrivenVillagers;
-
-import net.minecraft.entity.ai.brain.Activity;
-import net.minecraft.entity.ai.brain.Schedule;
-import net.minecraft.entity.ai.brain.ScheduleBuilder;
-import net.minecraft.util.Identifier;
-
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.schedule.Activity;
 
-/// Builds the `Schedule` a villager brain holds from a parsed day plan. No registry entry needed:
-/// a brain holds the object itself and its codec serialises memories only, so a plan can be swapped
-/// at any time. Cached per profession (`initBrain` runs on every villager load), invalidated by the
-/// generation counter.
 public final class VillagerSchedules {
-
-    private static final Map<Identifier, Schedule> BUILT = new ConcurrentHashMap<>();
-
-    private static volatile int generation = -1;
 
     private VillagerSchedules() {
     }
 
     /// `profession` is the vanilla id for an override; returns the plan it asks for, absent when vanilla decides.
-    public static Optional<Schedule> of(Identifier profession) {
-        if (generation != DataDrivenVillagers.generation()) {
-            generation = DataDrivenVillagers.generation();
-            BUILT.clear();
-        }
-
-        Optional<ScheduleDefinition> wanted = ProfessionRegistry.get(profession)
-                .flatMap(ProfessionDefinition::schedule);
-        if (wanted.isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(BUILT.computeIfAbsent(profession, id -> build(wanted.get())));
+    public static Optional<ScheduleDefinition> of(Identifier profession) {
+        return ProfessionRegistry.get(profession).flatMap(ProfessionDefinition::schedule);
     }
 
-    static Schedule build(ScheduleDefinition definition) {
-        ScheduleBuilder builder = new ScheduleBuilder(new Schedule());
-        for (ScheduleDefinition.Entry entry : definition.entries()) {
-            builder.withActivity(entry.time(), activity(entry.activity()));
-        }
-        return builder.build();
-    }
-
-    private static Activity activity(ScheduleActivity activity) {
-        return switch (activity) {
+    public static Activity activityAt(ScheduleDefinition plan, int timeOfDay) {
+        return switch (plan.activityAt(timeOfDay)) {
             case IDLE -> Activity.IDLE;
             case WORK -> Activity.WORK;
             case MEET -> Activity.MEET;

@@ -1,20 +1,19 @@
 package com.lion.datadrivenvillagers.command;
 
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.Identifier;
 
 /// A `/ddv why` answer under construction: steps, notes under them, a verdict, extras after it.
 /// Lines are collected because the verdict is only known after every step; `/ddv doctor` takes the
 /// same lines as plain text.
 final class Report {
 
-    private final List<Text> lines = new ArrayList<>();
+    private final List<Component> lines = new ArrayList<>();
     private String firstBreak;
 
     void header(Identifier id, String kind) {
@@ -22,17 +21,17 @@ final class Report {
     }
 
     void header(String title, String kind) {
-        lines.add(Text.literal(title).formatted(Formatting.GOLD)
-                .append(Text.literal("  " + kind).formatted(Formatting.GRAY)));
+        lines.add(Component.literal(title).withStyle(ChatFormatting.GOLD)
+                .append(Component.literal("  " + kind).withStyle(ChatFormatting.GRAY)));
     }
 
     void ok(String title, String detail) {
-        step(Formatting.GREEN, "[ok] ", title, detail);
+        step(ChatFormatting.GREEN, "[ok] ", title, detail);
     }
 
     void broken(String title, String detail, String fix) {
-        step(Formatting.RED, "[no] ", title, detail);
-        lines.add(Text.literal("     -> " + fix).formatted(Formatting.YELLOW));
+        step(ChatFormatting.RED, "[no] ", title, detail);
+        lines.add(Component.literal("     -> " + fix).withStyle(ChatFormatting.YELLOW));
         if (firstBreak == null) {
             firstBreak = title;
         }
@@ -40,34 +39,34 @@ final class Report {
 
     /// Does not count as broken, unlike `broken`.
     void warn(String title, String detail) {
-        step(Formatting.YELLOW, "[??] ", title, detail);
+        step(ChatFormatting.YELLOW, "[??] ", title, detail);
     }
 
     /// A step that could not be judged; printed so it does not read as passed.
     void skipped(String title, String detail) {
-        step(Formatting.DARK_GRAY, "[--] ", title, detail.isEmpty() ? "not checked" : detail);
+        step(ChatFormatting.DARK_GRAY, "[--] ", title, detail.isEmpty() ? "not checked" : detail);
     }
 
     void notes(List<Note> notes) {
-        notes(notes, Formatting.GRAY);
+        notes(notes, ChatFormatting.GRAY);
     }
 
     /// @param good colour for good notes; grey for plain listings, green when the note is the answer
-    void notes(List<Note> notes, Formatting good) {
+    void notes(List<Note> notes, ChatFormatting good) {
         for (Note note : notes) {
-            lines.add(Text.literal("       " + note.text())
-                    .formatted(note.good() ? good : Formatting.RED));
+            lines.add(Component.literal("       " + note.text())
+                    .withStyle(note.good() ? good : ChatFormatting.RED));
         }
     }
 
     /// Followed by a blank line to separate it from the extras.
     void verdict(boolean good, String text) {
-        lines.add(Text.literal(text).formatted(good ? Formatting.GREEN : Formatting.RED));
-        lines.add(Text.empty());
+        lines.add(Component.literal(text).withStyle(good ? ChatFormatting.GREEN : ChatFormatting.RED));
+        lines.add(Component.empty());
     }
 
-    void extra(String label, Text text) {
-        lines.add(Text.literal(label + "  ").formatted(Formatting.DARK_AQUA).append(text));
+    void extra(String label, Component text) {
+        lines.add(Component.literal(label + "  ").withStyle(ChatFormatting.DARK_AQUA).append(text));
     }
 
     boolean isBroken() {
@@ -78,9 +77,9 @@ final class Report {
         return firstBreak;
     }
 
-    int send(ServerCommandSource source) {
-        for (Text line : lines) {
-            source.sendFeedback(() -> line, false);
+    int send(CommandSourceStack source) {
+        for (Component line : lines) {
+            source.sendSuccess(() -> line, false);
         }
         return isBroken() ? 0 : 1;
     }
@@ -88,17 +87,17 @@ final class Report {
     /// The same lines without colour; the `[ok]`/`[no]` marks survive.
     List<String> plain() {
         List<String> out = new ArrayList<>();
-        for (Text line : lines) {
+        for (Component line : lines) {
             out.add(line.getString());
         }
         return out;
     }
 
-    private void step(Formatting colour, String mark, String title, String detail) {
-        MutableText line = Text.literal(mark).formatted(colour)
-                .append(Text.literal(title).formatted(Formatting.WHITE));
+    private void step(ChatFormatting colour, String mark, String title, String detail) {
+        MutableComponent line = Component.literal(mark).withStyle(colour)
+                .append(Component.literal(title).withStyle(ChatFormatting.WHITE));
         if (!detail.isEmpty()) {
-            line.append(Text.literal("  " + detail).formatted(Formatting.GRAY));
+            line.append(Component.literal("  " + detail).withStyle(ChatFormatting.GRAY));
         }
         lines.add(line);
     }

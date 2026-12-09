@@ -1,8 +1,7 @@
 package com.lion.datadrivenvillagers.profession;
 
-import net.minecraft.util.Identifier;
-
 import java.util.Set;
+import net.minecraft.resources.Identifier;
 
 /// Vanilla block ids that world generation writes into chunk sections without registering a point of
 /// interest. Claiming one as a workstation turns every natural block of that kind into a job site.
@@ -45,6 +44,6 @@ final class NaturalBlocks {
             id("horn_coral_block"));
 
     private static Identifier id(String path) {
-        return Identifier.ofVanilla(path);
+        return Identifier.withDefaultNamespace(path);
     }
 }

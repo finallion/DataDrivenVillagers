@@ -21,7 +21,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.registry.RegistryKeys;
+import net.minecraft.core.registries.Registries;
 
 public class DataDrivenVillagersFabric implements ModInitializer {
 
@@ -35,11 +35,11 @@ public class DataDrivenVillagersFabric implements ModInitializer {
         // Client tag loads fire in single player too; the claim maps are server-side state.
         CommonLifecycleEvents.TAGS_LOADED.register((registries, client) -> {
             if (!client) {
-                TypeLoader.claimTags(registries.getOrThrow(RegistryKeys.BIOME));
+                TypeLoader.claimTags(registries.lookupOrThrow(Registries.BIOME));
             }
         });
 
-        // A tag claim from a past world must not survive into the next one in the same session.
+        // A tag claim must not survive into the next world.
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> TypeLoader.releaseTagClaims());
         // Template pools are a datapack registry, built per world: nothing to append to before a server exists.
         ServerLifecycleEvents.SERVER_STARTING.register(StructureLoader::load);
@@ -47,18 +47,18 @@ public class DataDrivenVillagersFabric implements ModInitializer {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> ProfessionLoader.reapplyAtServerStart());
 
         // Payload types on both sides; client receivers are in the client entrypoint.
-        PayloadTypeRegistry.playS2C().register(LooksBeginPayload.ID, LooksBeginPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(LookPayload.ID, LookPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(LooksBeginPayload.ID, LooksBeginPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(LookPayload.ID, LookPayload.CODEC);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> LookSync.send(handler.getPlayer()));
 
         // Editor. The two C2S payloads are the only client-sent packets; their contents are untrusted.
-        PayloadTypeRegistry.playS2C().register(EditorOpenPayload.ID, EditorOpenPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(EditorResultPayload.ID, EditorResultPayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(EditorSavePayload.ID, EditorSavePayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(EditorTradesPayload.ID, EditorTradesPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(EditorOpenPayload.ID, EditorOpenPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(EditorResultPayload.ID, EditorResultPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(EditorSavePayload.ID, EditorSavePayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(EditorTradesPayload.ID, EditorTradesPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(EditorSavePayload.ID, (payload, context) ->
-                context.player().getServer().execute(() -> EditCommand.save(context.player(), payload)));
+                context.server().execute(() -> EditCommand.save(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(EditorTradesPayload.ID, (payload, context) ->
-                context.player().getServer().execute(() -> EditCommand.trades(context.player(), payload)));
+                context.server().execute(() -> EditCommand.trades(context.player(), payload)));
     }
 }

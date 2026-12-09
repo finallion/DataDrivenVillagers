@@ -1,8 +1,7 @@
 package com.lion.datadrivenvillagers;
 
-import net.minecraft.util.Identifier;
-
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 /// What the runtime texture loader needs from a profession or villager type. Not in the client
 /// package: definitions are parsed on the dedicated server too.

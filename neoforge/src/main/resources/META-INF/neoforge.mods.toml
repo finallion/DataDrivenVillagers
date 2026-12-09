@@ -1,5 +1,5 @@
 modLoader = "javafml"
-# javafml declares [3,]; Forge's old [37,) numbering does not match it and fails to load here.
+# Must match the javafml range [3,].
 loaderVersion = "[3,)"
 license = "GPL-3.0-only"
 
@@ -7,42 +7,43 @@ license = "GPL-3.0-only"
 modId = "datadrivenvillagers"
 version = "${version}"
 displayName = "DataDrivenVillagers"
-authors = "Lion"
-logoFile = "assets/datadrivenvillagers/icon.png"
+authors = "LithiumPlus"
+displayURL = "https://github.com/finallion/DataDrivenVillagers"
+issueTrackerURL = "https://github.com/finallion/DataDrivenVillagers/issues"
+iconFile = "assets/datadrivenvillagers/icon.png"
 description = '''
 Define villager professions in JSON. Bind one to a workstation block, give it a texture, and let VillagersTradingPlus handle the trades.
 
 Support: https://www.patreon.com/cw/LithiumPlus
 '''
 
-# NeoForge reads mixin configs only from here; Fabric reads them from fabric.mod.json instead.
+# NeoForge reads mixin configs only from here.
 [[mixins]]
 config = "datadrivenvillagers-common.mixins.json"
 
-# NeoForge-only mixins, such as the data map override on VillagerType.forBiome.
+# NeoForge-only mixins, such as the data map override on VillagerType.byBiome.
 [[mixins]]
 config = "datadrivenvillagers-neoforge.mixins.json"
 
 [[dependencies.datadrivenvillagers]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21.8.0,)"
+versionRange = "[26.2.0,)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.datadrivenvillagers]]
 modId = "minecraft"
-# Closed on purpose. The code is bound to APIs that changed in 1.21.9, so an open upper bound would
-# only produce crash reports from players on a version this jar was never built for.
+# Closed range: an open upper bound crashes on versions this jar was not built for.
 type = "required"
-versionRange = "[1.21.8,1.21.9)"
+versionRange = "[26.2,26.3)"
 ordering = "NONE"
 side = "BOTH"
 
-# Optional: professions work without it, only without trades. Loaded after it so it sees our professions.
+# Loaded after it so it sees our professions.
 [[dependencies.datadrivenvillagers]]
 modId = "villagertradingplus"
-type = "optional"
+type = "required"
 versionRange = "[1.0.0,)"
 ordering = "AFTER"
 side = "BOTH"

@@ -3,18 +3,15 @@ package com.lion.datadrivenvillagers.structure;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lion.datadrivenvillagers.DefinitionParseException;
-import net.minecraft.util.Identifier;
-
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import net.minecraft.resources.Identifier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// Covers the structure format, and above all the shorthand: a file with two fields has to end up
-/// naming five pools, because that expansion is the entire reason this feature exists.
 class StructureParserTest {
 
     private static JsonObject json(String raw) {
@@ -96,7 +93,7 @@ class StructureParserTest {
         assertTrue(definition.file().isEmpty());
         assertEquals("minecraft:campfire", definition.workstation().get().toString());
         assertEquals("datadrivenvillagers:bakery/desert",
-                definition.templateId(Identifier.of("minecraft", "village/desert/houses")).toString());
+                definition.templateId(Identifier.fromNamespaceAndPath("minecraft", "village/desert/houses")).toString());
         assertEquals("datadrivenvillagers:bakery/plains", definition.firstTemplateId().toString());
     }
 
@@ -115,7 +112,7 @@ class StructureParserTest {
                 { "structure": "bakery.nbt" }
                 """);
         assertEquals("datadrivenvillagers:bakery",
-                definition.templateId(Identifier.of("minecraft", "village/desert/houses")).toString());
+                definition.templateId(Identifier.fromNamespaceAndPath("minecraft", "village/desert/houses")).toString());
     }
 
     @Test

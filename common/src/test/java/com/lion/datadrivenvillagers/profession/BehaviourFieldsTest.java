@@ -2,17 +2,16 @@ package com.lion.datadrivenvillagers.profession;
 
 import com.google.gson.JsonParser;
 import com.lion.datadrivenvillagers.DefinitionParseException;
-
-import net.minecraft.util.Identifier;
-
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import net.minecraft.resources.Identifier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
 
 class BehaviourFieldsTest {
 
@@ -39,7 +38,7 @@ class BehaviourFieldsTest {
                 """);
         assertEquals(WorkBehaviour.FARM, definition.workBehaviour());
         assertEquals(ProfessionParser.FARM_GATHERABLE, definition.gatherable());
-        assertEquals(List.of(Identifier.ofVanilla("farmland")), definition.secondarySites());
+        assertEquals(List.of(Identifier.withDefaultNamespace("farmland")), definition.secondarySites());
     }
 
     @Test
@@ -51,8 +50,8 @@ class BehaviourFieldsTest {
                   "gatherable_items": "minecraft:carrot"
                 }
                 """);
-        assertEquals(List.of(Identifier.ofVanilla("carrot")), definition.gatherable());
-        assertEquals(List.of(Identifier.ofVanilla("farmland")), definition.secondarySites(),
+        assertEquals(List.of(Identifier.withDefaultNamespace("carrot")), definition.gatherable());
+        assertEquals(List.of(Identifier.withDefaultNamespace("farmland")), definition.secondarySites(),
                 "only the list that was left out is filled in");
     }
 
@@ -87,8 +86,8 @@ class BehaviourFieldsTest {
                 }
                 """);
         assertEquals(List.of(
-                new EntityRange(Identifier.ofVanilla("creeper"), EntityRange.DEFAULT_DISTANCE),
-                new EntityRange(Identifier.ofVanilla("wolf"), 12)), definition.fears().entries());
+                new EntityRange(Identifier.withDefaultNamespace("creeper"), EntityRange.DEFAULT_DISTANCE),
+                new EntityRange(Identifier.withDefaultNamespace("wolf"), 12)), definition.fears().entries());
         assertFalse(definition.fears().replacesVanilla());
     }
 
@@ -118,7 +117,7 @@ class BehaviourFieldsTest {
         ProfessionDefinition definition = parse("x", """
                 { "workstation": "minecraft:smoker", "villages": ["desert", "datadrivenvillagers:swamp"] }
                 """);
-        assertEquals(List.of(Identifier.ofVanilla("desert"), Identifier.of("datadrivenvillagers", "swamp")),
+        assertEquals(List.of(Identifier.withDefaultNamespace("desert"), Identifier.fromNamespaceAndPath("datadrivenvillagers", "swamp")),
                 definition.villages());
     }
 
@@ -134,7 +133,7 @@ class BehaviourFieldsTest {
         ProfessionDefinition id = parse("x", """
                 { "workstation": "minecraft:smoker", "zombie_texture": "mypack:textures/entity/z.png" }
                 """);
-        assertEquals(Identifier.of("mypack", "textures/entity/z.png"), id.zombieTexture().orElseThrow());
+        assertEquals(Identifier.fromNamespaceAndPath("mypack", "textures/entity/z.png"), id.zombieTexture().orElseThrow());
         assertTrue(id.textureFileFor("zombie_villager").isEmpty());
     }
 
@@ -193,7 +192,7 @@ class BehaviourFieldsTest {
                 ProfessionLoader.behaviourFields(busy));
     }
 
-    /// The verdict must name the field the author actually wrote, `flees_from` or `flees_only_from`.
+    /// The verdict names the field the author wrote.
     @Test
     void behaviourFieldsTellsTheTwoFearListsApart() {
         ProfessionDefinition adds = parse("adds", """

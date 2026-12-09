@@ -3,13 +3,11 @@ package com.lion.datadrivenvillagers.type;
 import com.lion.datadrivenvillagers.CopyOnWrite;
 import com.lion.datadrivenvillagers.LoadError;
 import com.lion.datadrivenvillagers.LoadErrors;
-
-import net.minecraft.util.Identifier;
-
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 /// What the type loader produced. Read by the client for textures, by `/ddv` for reporting, and by
 /// the tag hook after every datapack load. Snapshots swapped whole, see {@link CopyOnWrite}.

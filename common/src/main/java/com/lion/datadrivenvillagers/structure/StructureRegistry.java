@@ -3,13 +3,11 @@ package com.lion.datadrivenvillagers.structure;
 import com.lion.datadrivenvillagers.CopyOnWrite;
 import com.lion.datadrivenvillagers.LoadError;
 import com.lion.datadrivenvillagers.LoadErrors;
-
-import net.minecraft.util.Identifier;
-
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 /// Loaded structure definitions. Read by the template mixin on every lookup of an id in our namespace,
 /// so it must answer without disk access; that lookup runs on world generation's worker threads while
@@ -42,7 +40,7 @@ public final class StructureRegistry {
         if (slash < 0) {
             return Optional.empty();
         }
-        Identifier base = Identifier.of(templateId.getNamespace(), path.substring(0, slash));
+        Identifier base = Identifier.fromNamespaceAndPath(templateId.getNamespace(), path.substring(0, slash));
         StructureDefinition definition = definitions.get(base);
         if (definition == null || !definition.generated()) {
             return Optional.empty();

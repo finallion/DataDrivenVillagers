@@ -2,14 +2,13 @@ package com.lion.datadrivenvillagers.profession;
 
 import com.google.gson.JsonParser;
 import com.lion.datadrivenvillagers.DefinitionParseException;
-
-import net.minecraft.util.Identifier;
-
+import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
 
 class AttackTest {
 
@@ -30,8 +29,8 @@ class AttackTest {
                 { "workstation": "minecraft:lantern", "attacks": ["minecraft:zombie", { "entity": "minecraft:skeleton", "distance": 12 }] }
                 """).attack().orElseThrow();
         assertEquals(2, attack.targets().size());
-        assertEquals(EntityRange.DEFAULT_DISTANCE, attack.of(Identifier.ofVanilla("zombie")).orElseThrow().distance());
-        assertEquals(12, attack.of(Identifier.ofVanilla("skeleton")).orElseThrow().distance());
+        assertEquals(EntityRange.DEFAULT_DISTANCE, attack.of(Identifier.withDefaultNamespace("zombie")).orElseThrow().distance());
+        assertEquals(12, attack.of(Identifier.withDefaultNamespace("skeleton")).orElseThrow().distance());
         assertEquals(Attack.DEFAULT_DAMAGE, attack.damage());
         assertEquals(Attack.DEFAULT_COOLDOWN, attack.cooldown());
     }

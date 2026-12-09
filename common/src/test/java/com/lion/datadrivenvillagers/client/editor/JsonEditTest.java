@@ -47,7 +47,7 @@ class JsonEditTest {
         assertFalse(root.has("attacks"));
     }
 
-    /// A single value must round-trip as a bare string, not an array, or edits leave fingerprints on untouched files.
+    /// A single value round-trips as a bare string, not an array.
     @Test
     void oneIdStaysABareString() {
         JsonObject root = new JsonObject();

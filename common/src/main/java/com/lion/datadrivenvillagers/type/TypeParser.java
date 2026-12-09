@@ -4,11 +4,9 @@ import com.google.gson.JsonObject;
 import com.lion.datadrivenvillagers.DataDrivenVillagers;
 import com.lion.datadrivenvillagers.DefinitionParseException;
 import com.lion.datadrivenvillagers.JsonFields;
-
-import net.minecraft.util.Identifier;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.resources.Identifier;
 
 /// Turns one json file into a {@link TypeDefinition}. No registry access, so it is unit testable.
 public final class TypeParser {
