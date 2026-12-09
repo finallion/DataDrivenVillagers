@@ -4,11 +4,13 @@ import com.lion.datadrivenvillagers.mixin.MerchantEntityAccessor;
 import com.lion.datadrivenvillagers.mixin.VillagerTypeAccessor;
 import com.lion.datadrivenvillagers.profession.Attack;
 import com.lion.datadrivenvillagers.profession.EntityRange;
+import com.lion.datadrivenvillagers.profession.PlannedBrain;
 import com.lion.datadrivenvillagers.profession.ProfessionBehaviours;
 import com.lion.datadrivenvillagers.profession.ProfessionDefinition;
 import com.lion.datadrivenvillagers.profession.ProfessionLoader;
 import com.lion.datadrivenvillagers.profession.ScheduleDefinition;
 import com.lion.datadrivenvillagers.profession.ScheduleParser;
+import com.lion.datadrivenvillagers.profession.VillagerSchedules;
 import com.lion.datadrivenvillagers.profession.WorkBehaviour;
 import com.lion.datadrivenvillagers.type.TypeDefinition;
 import com.lion.datadrivenvillagers.type.TypeRegistry;
@@ -40,7 +42,9 @@ import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
-import net.minecraft.world.GameRules;
+import net.minecraft.world.World;
+import net.minecraft.world.attribute.EnvironmentAttributes;
+import net.minecraft.world.rule.GameRules;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
@@ -128,7 +132,7 @@ final class VillagerWhy {
     /// `releaseAllTickets` runs only on death or witch conversion, so curing a zombie leaves the old blocks taken.
     static Report zombie(ServerCommandSource source, ZombieVillagerEntity zombie) {
         Report report = new Report();
-        ServerWorld world = (ServerWorld) zombie.getWorld();
+        ServerWorld world = (ServerWorld) zombie.getEntityWorld();
         BlockPos here = zombie.getBlockPos();
         RegistryEntry<VillagerProfession> profession = zombie.getVillagerData().profession();
         Optional<ProfessionDefinition> definition = ProfessionBehaviours.of(profession);
@@ -157,7 +161,7 @@ final class VillagerWhy {
 
     static Report report(ServerCommandSource source, VillagerEntity villager) {
         Report report = new Report();
-        ServerWorld world = (ServerWorld) villager.getWorld();
+        ServerWorld world = (ServerWorld) villager.getEntityWorld();
         Brain<VillagerEntity> brain = villager.getBrain();
         BlockPos here = villager.getBlockPos();
 
@@ -332,7 +336,7 @@ final class VillagerWhy {
 
     /// A villager removed without dying never returns its ticket; only breaking and replacing the block frees it.
     private static String tickets(ServerWorld world, BlockPos pos, RegistryEntry<PointOfInterestType> poi) {
-        int free = world.getPointOfInterestStorage().getFreeTickets(pos);
+        int free = world.getPointOfInterestStorage().getDebugData(pos).freeTicketCount();
         int total = poi.value().ticketCount();
         return free + "/" + total + " place(s) free";
     }
@@ -406,7 +410,7 @@ final class VillagerWhy {
     private static void schedule(Report report, ServerWorld world, Brain<VillagerEntity> brain,
                                  Optional<ProfessionDefinition> definition, VillagerEntity villager) {
         int time = (int) (world.getTimeOfDay() % ScheduleParser.DAY_LENGTH);
-        Activity planned = brain.getSchedule().getActivityForTime(time);
+        Activity planned = plannedActivity(villager, brain);
         String name;
         if (villager.isBaby()) {
             name = "vanilla baby plan";
@@ -421,8 +425,7 @@ final class VillagerWhy {
 
     private static void activity(Report report, Brain<VillagerEntity> brain, VillagerEntity villager) {
         Optional<Activity> current = brain.getFirstPossibleNonCoreActivity();
-        int time = (int) (villager.getWorld().getTimeOfDay() % ScheduleParser.DAY_LENGTH);
-        Activity planned = brain.getSchedule().getActivityForTime(time);
+        Activity planned = plannedActivity(villager, brain);
         String doing = current.map(VillagerWhy::activityName).orElse("nothing but core");
         boolean jobless = villager.getVillagerData().profession().matchesKey(VillagerProfession.NONE)
                 || villager.getVillagerData().profession().matchesKey(VillagerProfession.NITWIT);
@@ -463,7 +466,7 @@ final class VillagerWhy {
                 } else if (state.get(BedBlock.OCCUPIED)) {
                     blockers.add("the bed is occupied");
                 }
-                if (!home.get().pos().isWithinDistance(villager.getPos(), BED_REACH)) {
+                if (!home.get().pos().isWithinDistance(villager.getEntityPos(), BED_REACH)) {
                     blockers.add("bed is " + distance(villager.getBlockPos(), home.get())
                             + " blocks away, has to be within " + (int) BED_REACH);
                 }
@@ -486,10 +489,9 @@ final class VillagerWhy {
             report.extra("sleep", Text.literal("may lie down the moment the plan says rest").formatted(Formatting.GRAY));
         } else {
             // Yellow only while the plan says rest.
-            int time = (int) (world.getTimeOfDay() % ScheduleParser.DAY_LENGTH);
-            boolean restNow = activityName(brain.getSchedule().getActivityForTime(time)).equals("rest");
+            boolean restNow = activityName(plannedActivity(villager, brain)).equals("rest");
             report.extra("sleep", Text.literal((restNow ? "cannot right now: " : "could not right now, but the plan says "
-                    + activityName(brain.getSchedule().getActivityForTime(time)) + ": ") + String.join("; ", blockers))
+                    + activityName(plannedActivity(villager, brain)) + ": ") + String.join("; ", blockers))
                     .formatted(restNow ? Formatting.YELLOW : Formatting.GRAY));
         }
     }
@@ -539,9 +541,9 @@ final class VillagerWhy {
                     + "villager from nbt sets that flag to false, which is what /summon does. Fix it "
                     + "with /data merge entity <target> {CanPickUpLoot:1b}");
         }
-        // doMobGriefing is checked after the item list; off, the villager walks to the item and stops.
-        if (!world.getGameRules().getBoolean(GameRules.DO_MOB_GRIEFING)) {
-            blocked.add("the doMobGriefing game rule is off, and while it is no mob picks up anything "
+        // mob_griefing is checked after the item list, so the villager still walks to the item and stops.
+        if (!world.getGameRules().getValue(GameRules.DO_MOB_GRIEFING)) {
+            blocked.add("the mob_griefing game rule is off, and while it is no mob picks up anything "
                     + "at all - it is checked after the item list, so wanting an item changes nothing");
         }
         if (free == 0) {
@@ -633,6 +635,17 @@ final class VillagerWhy {
             return ticks + " ticks ago";
         }
         return String.format(Locale.ROOT, "%.1f min ago", ticks / (double) TICKS_PER_MINUTE);
+    }
+
+    private static Activity plannedActivity(VillagerEntity villager, Brain<VillagerEntity> brain) {
+        World world = villager.getEntityWorld();
+        ScheduleDefinition plan = ((PlannedBrain) brain).datadrivenvillagers$plan();
+        if (plan != null) {
+            return VillagerSchedules.activityAt(plan, (int) (world.getTimeOfDay() % ScheduleParser.DAY_LENGTH));
+        }
+        return world.getEnvironmentAttributes().getAttributeValue(villager.isBaby()
+                ? EnvironmentAttributes.BABY_VILLAGER_ACTIVITY_GAMEPLAY
+                : EnvironmentAttributes.VILLAGER_ACTIVITY_GAMEPLAY, villager.getEntityPos());
     }
 
     private static String activityName(Activity activity) {

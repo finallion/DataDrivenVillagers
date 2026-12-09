@@ -1,5 +1,6 @@
 package com.lion.datadrivenvillagers.mixin;
 
+import com.lion.datadrivenvillagers.profession.PlannedBrain;
 import com.lion.datadrivenvillagers.profession.ProfessionAttributes;
 import com.lion.datadrivenvillagers.profession.VillagerSchedules;
 
@@ -14,8 +15,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /// Applies the profession's day plan, attack damage and max health at the tail of `initBrain`.
-/// Vanilla gives every adult `Schedule.VILLAGER_DEFAULT`; `initBrain` ends with `refreshActivities`,
-/// so the brain switches to our plan on the next `ScheduleActivityTask` run, at most 20 ticks later.
 /// `reinitializeBrain` (job taken or lost, or a fresh load) calls `initBrain`, so this also runs on
 /// every profession change.
 @Mixin(VillagerEntity.class)
@@ -25,18 +24,16 @@ public abstract class VillagerEntityMixin {
     private void datadrivenvillagers$applySchedule(Brain<VillagerEntity> brain, CallbackInfo ci) {
         VillagerEntity villager = (VillagerEntity) (Object) this;
 
-        // The brain never ticks on the client, and VillagerSchedules keeps a server-only static map.
-        if (villager.getWorld().isClient) {
+        // The brain never ticks on the client.
+        if (villager.getEntityWorld().isClient()) {
             return;
         }
 
-        // A baby keeps VILLAGER_BABY; its attributes still follow the profession.
-        if (!villager.isBaby()) {
-            villager.getVillagerData().profession().getKey()
-                    .map(RegistryKey::getValue)
-                    .flatMap(VillagerSchedules::of)
-                    .ifPresent(brain::setSchedule);
-        }
+        ((PlannedBrain) brain).datadrivenvillagers$setPlan(villager.isBaby() ? null
+                : villager.getVillagerData().profession().getKey()
+                        .map(RegistryKey::getValue)
+                        .flatMap(VillagerSchedules::of)
+                        .orElse(null));
 
         ProfessionAttributes.apply(villager);
     }

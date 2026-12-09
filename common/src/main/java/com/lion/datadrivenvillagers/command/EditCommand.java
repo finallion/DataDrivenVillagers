@@ -257,7 +257,7 @@ public final class EditCommand {
         }
         accepted(LAST_SAVE, player);
 
-        List<Note> notes = reload(player.getServer(), name, file.getFileName().toString(), existed);
+        List<Note> notes = reload(player.getEntityWorld().getServer(), name, file.getFileName().toString(), existed);
         tradeCount(definition, notes);
         // Success is judged by the reload, not by the write: a save the reload rejects did not go well.
         reply(player, notes.stream().noneMatch(note -> note.level() == EditorResultPayload.Level.BAD), notes);
@@ -330,7 +330,7 @@ public final class EditCommand {
             return;
         }
 
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = player.getEntityWorld().getServer();
         Path datapacks = server.getSavePath(WorldSavePath.DATAPACKS).toAbsolutePath().normalize();
         Scaffold.Piece piece = Scaffold.tradesPiece(definition);
         // Same real-path check as a definition's own files, so a symlinked ddv_trades cannot leave datapacks/.

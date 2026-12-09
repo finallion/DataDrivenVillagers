@@ -88,10 +88,9 @@ public final class EditorRowList extends ElementListWidget<EditorRowList.Row> {
         }
 
         @Override
-        public void render(DrawContext context, int index, int y, int x, int entryWidth, int entryHeight,
-                            int mouseX, int mouseY, boolean hovered, float tickDelta) {
-            label.setPosition(x, y);
-            field.setPosition(x + label.getWidth(), y);
+        public void render(DrawContext context, int mouseX, int mouseY, boolean hovered, float tickDelta) {
+            label.setPosition(getContentX(), getContentY());
+            field.setPosition(getContentX() + label.getWidth(), getContentY());
             label.render(context, mouseX, mouseY, tickDelta);
             field.render(context, mouseX, mouseY, tickDelta);
         }

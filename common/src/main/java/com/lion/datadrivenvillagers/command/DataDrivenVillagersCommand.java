@@ -14,6 +14,8 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import net.minecraft.command.permission.Permission;
+import net.minecraft.command.permission.PermissionLevel;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.command.CommandManager;
@@ -43,11 +45,11 @@ public final class DataDrivenVillagersCommand {
             new String[] {"/ddv doctor", "every report into doctor.txt, to paste into an issue"},
             new String[] {"/ddv help", "this list"});
 
-    private static final int READ_PERMISSION_LEVEL = 2;
+    private static final Permission READ_PERMISSION = new Permission.Level(PermissionLevel.GAMEMASTERS);
 
     public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
         dispatcher.register(CommandManager.literal("ddv")
-                .requires(source -> source.hasPermissionLevel(READ_PERMISSION_LEVEL))
+                .requires(source -> source.getPermissions().hasPermission(READ_PERMISSION))
                 .executes(Framed.framed(DataDrivenVillagersCommand::help))
                 .then(CommandManager.literal("help").executes(Framed.framed(DataDrivenVillagersCommand::help)))
                 .then(CommandManager.literal("list").executes(Framed.framed(DataDrivenVillagersCommand::list)))

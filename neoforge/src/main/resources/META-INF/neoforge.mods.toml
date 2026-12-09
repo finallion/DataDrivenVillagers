@@ -7,7 +7,9 @@ license = "GPL-3.0-only"
 modId = "datadrivenvillagers"
 version = "${version}"
 displayName = "DataDrivenVillagers"
-authors = "Lion"
+authors = "LithiumPlus"
+displayURL = "https://github.com/finallion/DataDrivenVillagers"
+issueTrackerURL = "https://github.com/finallion/DataDrivenVillagers/issues"
 logoFile = "assets/datadrivenvillagers/icon.png"
 description = '''
 Define villager professions in JSON. Bind one to a workstation block, give it a texture, and let VillagersTradingPlus handle the trades.
@@ -26,16 +28,15 @@ config = "datadrivenvillagers-neoforge.mixins.json"
 [[dependencies.datadrivenvillagers]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21.8.0,)"
+versionRange = "[21.11.0,)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.datadrivenvillagers]]
 modId = "minecraft"
-# Closed on purpose. The code is bound to APIs that changed in 1.21.9, so an open upper bound would
-# only produce crash reports from players on a version this jar was never built for.
+# Closed on purpose: an open upper bound only produces crash reports from versions this jar was never built for.
 type = "required"
-versionRange = "[1.21.8,1.21.9)"
+versionRange = "[1.21.11,1.21.12)"
 ordering = "NONE"
 side = "BOTH"
 

@@ -18,7 +18,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.ParentElement;
 import net.minecraft.client.gui.screen.Screen;
@@ -344,11 +346,13 @@ public final class ProfessionEditorScreen extends Screen {
         });
     }
 
+    private static Text labelText(String text, int color) {
+        return Text.literal(text).styled(style -> style.withColor(color));
+    }
+
     /// The label carries the help text as a vanilla tooltip.
     private TextFieldWidget box(Spec spec, String value, Consumer<String> onChange) {
-        TextWidget label = new TextWidget(LABEL_WIDTH, ROW_HEIGHT, Text.literal(spec.label()), textRenderer)
-                .alignLeft()
-                .setTextColor(LABEL);
+        TextWidget label = new TextWidget(LABEL_WIDTH, ROW_HEIGHT, labelText(spec.label(), LABEL), textRenderer);
         label.setTooltip(Tooltip.of(Text.literal(spec.help())));
 
         TextFieldWidget widget = new TextFieldWidget(textRenderer, fieldWidth(), ROW_HEIGHT, Text.literal(spec.label()));
@@ -391,15 +395,13 @@ public final class ProfessionEditorScreen extends Screen {
                     .orElse(EditorFields.unknownBlock(last) ? last + " is not a block in this game." : "");
         }
         widget.setEditableColor(problem.isEmpty() ? FIELD_OK : BAD);
-        label.setTextColor(problem.isEmpty() ? LABEL : BAD);
+        label.setMessage(labelText(spec.label(), problem.isEmpty() ? LABEL : BAD));
         label.setTooltip(Tooltip.of(Text.literal(problem.isEmpty() ? spec.help() : problem + "\n\n" + spec.help())));
     }
 
     /// The one action here reaching past the profession file: writes into the world's own datapacks.
     private void tradesButton() {
-        TextWidget label = new TextWidget(LABEL_WIDTH, ROW_HEIGHT, Text.literal("Default trades"), textRenderer)
-                .alignLeft()
-                .setTextColor(LABEL);
+        TextWidget label = new TextWidget(LABEL_WIDTH, ROW_HEIGHT, labelText("Default trades", LABEL), textRenderer);
         label.setTooltip(Tooltip.of(Text.literal("""
                 Writes the VillagersTradingPlus starting file for this profession
                 into this world's own datapacks, filled in from the saved file -
@@ -420,13 +422,10 @@ public final class ProfessionEditorScreen extends Screen {
 
     private <T> void cycle(String label, T[] values, T initial, Function<T, Text> name, Consumer<T> onChange,
                             String help) {
-        TextWidget labelWidget = new TextWidget(LABEL_WIDTH, ROW_HEIGHT, Text.literal(label), textRenderer)
-                .alignLeft()
-                .setTextColor(LABEL);
+        TextWidget labelWidget = new TextWidget(LABEL_WIDTH, ROW_HEIGHT, labelText(label, LABEL), textRenderer);
         labelWidget.setTooltip(Tooltip.of(Text.literal(help)));
-        CyclingButtonWidget<T> widget = CyclingButtonWidget.builder(name)
+        CyclingButtonWidget<T> widget = CyclingButtonWidget.builder(name, initial)
                 .values(values)
-                .initially(initial)
                 .omitKeyText()
                 .build(0, 0, fieldWidth(), ROW_HEIGHT, Text.literal(label), (button, value) -> onChange.accept(value));
         rowList.addRow(new EditorRowList.Row(labelWidget, (ClickableWidget) widget));
@@ -534,7 +533,9 @@ public final class ProfessionEditorScreen extends Screen {
 
     /// Replaces only the part being typed, so the rest of a comma list survives; elsewhere it closes the list.
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(Click click, boolean doubled) {
+        double mouseX = click.x();
+        double mouseY = click.y();
         if (!suggestions.isEmpty()) {
             boolean inside = mouseX >= suggestionX && mouseX <= suggestionX + suggestionWidth
                     && mouseY >= suggestionY && mouseY < suggestionY + suggestions.size() * SUGGESTION_HEIGHT;
@@ -553,17 +554,17 @@ public final class ProfessionEditorScreen extends Screen {
             suggestionsClosed = true;
             suggestions = List.of();
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(click, doubled);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE && !suggestions.isEmpty()) {
+    public boolean keyPressed(KeyInput input) {
+        if (input.key() == GLFW.GLFW_KEY_ESCAPE && !suggestions.isEmpty()) {
             suggestionsClosed = true;
             suggestions = List.of();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(input);
     }
 
     private void save() {

@@ -48,7 +48,7 @@ public class DataDrivenVillagersNeoForge {
         NeoForge.EVENT_BUS.addListener(DataDrivenVillagersNeoForge::onServerAboutToStart);
         NeoForge.EVENT_BUS.addListener(DataDrivenVillagersNeoForge::onServerStopped);
 
-        if (FMLEnvironment.dist.isClient()) {
+        if (FMLEnvironment.getDist().isClient()) {
             DataDrivenVillagersNeoForgeClient.init();
         }
     }

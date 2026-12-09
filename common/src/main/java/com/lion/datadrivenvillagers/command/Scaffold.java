@@ -219,12 +219,13 @@ public final class Scaffold {
 
     /// The two pack format constants next to this are deprecated; the version object is not.
     private static int packVersion(ResourceType type) {
-        return SharedConstants.getGameVersion().packVersion(type);
+        return SharedConstants.getGameVersion().packVersion(type).major();
     }
 
     private static String packMeta(int format, String description) {
         JsonObject pack = new JsonObject();
-        pack.addProperty("pack_format", format);
+        pack.addProperty("min_format", format);
+        pack.addProperty("max_format", format);
         pack.addProperty("description", description);
         JsonObject json = new JsonObject();
         json.add("pack", pack);

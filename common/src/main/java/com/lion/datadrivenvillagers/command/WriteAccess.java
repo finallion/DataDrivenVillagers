@@ -1,5 +1,7 @@
 package com.lion.datadrivenvillagers.command;
 
+import net.minecraft.command.permission.Permission;
+import net.minecraft.command.permission.PermissionLevel;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -8,13 +10,13 @@ import net.minecraft.server.network.ServerPlayerEntity;
 /// to disk. A non-player source, console or rcon, passes once the level does.
 final class WriteAccess {
 
-    private static final int LEVEL = 3;
+    private static final Permission LEVEL = new Permission.Level(PermissionLevel.ADMINS);
 
     private WriteAccess() {
     }
 
     static boolean allowed(ServerCommandSource source) {
-        if (!source.hasPermissionLevel(LEVEL)) {
+        if (!source.getPermissions().hasPermission(LEVEL)) {
             return false;
         }
         ServerPlayerEntity player = source.getPlayer();
@@ -22,10 +24,10 @@ final class WriteAccess {
     }
 
     static boolean allowed(ServerPlayerEntity player) {
-        return player.hasPermissionLevel(LEVEL) && hostOrDedicated(player.getServer(), player);
+        return player.getPermissions().hasPermission(LEVEL) && hostOrDedicated(player.getEntityWorld().getServer(), player);
     }
 
     private static boolean hostOrDedicated(MinecraftServer server, ServerPlayerEntity player) {
-        return server.isDedicated() || server.isHost(player.getGameProfile());
+        return server.isDedicated() || server.isHost(player.getPlayerConfigEntry());
     }
 }

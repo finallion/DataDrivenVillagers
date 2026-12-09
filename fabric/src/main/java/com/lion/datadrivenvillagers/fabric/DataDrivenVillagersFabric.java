@@ -57,8 +57,8 @@ public class DataDrivenVillagersFabric implements ModInitializer {
         PayloadTypeRegistry.playC2S().register(EditorSavePayload.ID, EditorSavePayload.CODEC);
         PayloadTypeRegistry.playC2S().register(EditorTradesPayload.ID, EditorTradesPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(EditorSavePayload.ID, (payload, context) ->
-                context.player().getServer().execute(() -> EditCommand.save(context.player(), payload)));
+                context.server().execute(() -> EditCommand.save(context.player(), payload)));
         ServerPlayNetworking.registerGlobalReceiver(EditorTradesPayload.ID, (payload, context) ->
-                context.player().getServer().execute(() -> EditCommand.trades(context.player(), payload)));
+                context.server().execute(() -> EditCommand.trades(context.player(), payload)));
     }
 }
