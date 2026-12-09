@@ -2,10 +2,9 @@ package com.lion.datadrivenvillagers;
 
 import com.lion.datadrivenvillagers.profession.ProfessionLoader;
 import com.lion.datadrivenvillagers.type.TypeLoader;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import net.minecraft.util.Identifier;
 
 public class DataDrivenVillagers {
 
@@ -21,7 +20,7 @@ public class DataDrivenVillagers {
     }
 
     public static Identifier id(String path) {
-        return Identifier.of(MOD_ID, path);
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
     }
 
     /// Bumped per reload; render-thread caches compare it for inequality, so the server thread needs no lock.

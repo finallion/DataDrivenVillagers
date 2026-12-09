@@ -12,12 +12,10 @@ import com.lion.datadrivenvillagers.profession.ProfessionRegistry;
 import com.lion.datadrivenvillagers.type.TypeDefinition;
 import com.lion.datadrivenvillagers.type.TypeLoader;
 import com.lion.datadrivenvillagers.type.TypeRegistry;
-
-import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.server.level.ServerPlayer;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -56,7 +54,7 @@ public final class LookSync {
     private LookSync() {
     }
 
-    public static List<CustomPayload> payloads() {
+    public static List<CustomPacketPayload> payloads() {
         int generation = DataDrivenVillagers.generation();
         if (generation != cachedGeneration) {
             CACHE.clear();
@@ -75,10 +73,9 @@ public final class LookSync {
             present.add(definition.id());
             looks.add(cached(LookPayload.Kind.TYPE, definition.id(), definition, HatKind.NONE, types));
         }
-        // A profession or type that is gone should not keep its stale look alive forever.
         CACHE.keySet().retainAll(present);
 
-        List<CustomPayload> payloads = new ArrayList<>();
+        List<CustomPacketPayload> payloads = new ArrayList<>();
         payloads.add(new LooksBeginPayload(looks.size()));
         payloads.addAll(looks);
         return payloads;
@@ -164,12 +161,12 @@ public final class LookSync {
     }
 
     /// @return how many looks were sent, the begin packet not counted
-    public static int send(ServerPlayerEntity player) {
+    public static int send(ServerPlayer player) {
         return send(player, payloads());
     }
 
-    private static int send(ServerPlayerEntity player, List<CustomPayload> payloads) {
-        for (CustomPayload payload : payloads) {
+    private static int send(ServerPlayer player, List<CustomPacketPayload> payloads) {
+        for (CustomPacketPayload payload : payloads) {
             Network.send(player, payload);
         }
         return payloads.size() - 1;
@@ -177,12 +174,12 @@ public final class LookSync {
 
     /// In single player, this is how the integrated server's new png reaches the client's own renderer.
     public static int broadcast(MinecraftServer server) {
-        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) {
             return 0;
         }
-        List<CustomPayload> payloads = payloads();
-        for (ServerPlayerEntity player : players) {
+        List<CustomPacketPayload> payloads = payloads();
+        for (ServerPlayer player : players) {
             send(player, payloads);
         }
         return players.size();

@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+
 /// Covers the villager type format. Same split as the profession parser: nothing here touches a
 /// registry, so every rule a pack author can trip over is checked without booting the game.
 class TypeParserTest {

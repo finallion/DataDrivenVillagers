@@ -11,13 +11,6 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-
-import net.minecraft.command.CommandSource;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,6 +21,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.network.chat.Component;
 
 /// `/ddv export <name>`: one profession as a zip with three top level folders, `config/`, `datapack/`
 /// and `resourcepack/`, named after where their contents go. Trades, gift and name come from the
@@ -39,17 +37,17 @@ public final class ExportCommand {
     private static final String CONFIG = "config/" + DataDrivenVillagers.MOD_ID + "/professions/";
     private static final String README = "README.txt";
 
-    private static final SuggestionProvider<ServerCommandSource> LOADED =
-            (context, builder) -> CommandSource.suggestMatching(
+    private static final SuggestionProvider<CommandSourceStack> LOADED =
+            (context, builder) -> SharedSuggestionProvider.suggest(
                     ProfessionRegistry.ordered().stream().map(ProfessionDefinition::name).toList(), builder);
 
     private ExportCommand() {
     }
 
-    public static LiteralArgumentBuilder<ServerCommandSource> node() {
-        return CommandManager.literal(FOLDER)
+    public static LiteralArgumentBuilder<CommandSourceStack> node() {
+        return Commands.literal(FOLDER)
                 .requires(WriteAccess::allowed)
-                .then(CommandManager.argument("profession", StringArgumentType.word())
+                .then(Commands.argument("profession", StringArgumentType.word())
                         .suggests(LOADED)
                         .executes(Framed.framed(ExportCommand::export)));
     }
@@ -60,20 +58,20 @@ public final class ExportCommand {
     private record Included(String path, boolean real, String note) {
     }
 
-    private static int export(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
+    private static int export(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
         String name = StringArgumentType.getString(context, "profession");
 
         Optional<ProfessionDefinition> found = ScaffoldCommand.find(name);
         if (found.isEmpty()) {
-            source.sendError(Text.literal("No profession called \"" + name + "\" is loaded. /ddv list "
+            source.sendFailure(Component.literal("No profession called \"" + name + "\" is loaded. /ddv list "
                     + "shows what is, /ddv errors which files were rejected."));
             return 0;
         }
 
         ProfessionDefinition definition = found.get();
         if (ConfigFiles.isOnlyDots(definition.name()) || ConfigFiles.isWindowsDeviceName(definition.name())) {
-            source.sendError(Text.literal("\"" + definition.name() + "\" is not a name /ddv export can use."));
+            source.sendFailure(Component.literal("\"" + definition.name() + "\" is not a name /ddv export can use."));
             return 0;
         }
 
@@ -81,7 +79,7 @@ public final class ExportCommand {
         Optional<Path> json = ConfigFiles.resolveInside(professions, definition.name() + ".json");
         if (json.isEmpty() || !Files.isRegularFile(json.get(), LinkOption.NOFOLLOW_LINKS)) {
             // Loaded but deleted from disk since, or replaced by a symlink.
-            source.sendError(Text.literal(ConfigFiles.relative(professions.resolve(definition.name() + ".json"))
+            source.sendFailure(Component.literal(ConfigFiles.relative(professions.resolve(definition.name() + ".json"))
                     + " is gone, so there is nothing to export. The profession stays loaded until the "
                     + "game restarts."));
             return 0;
@@ -110,12 +108,12 @@ public final class ExportCommand {
             });
         } catch (IOException e) {
             DataDrivenVillagers.LOGGER.error("Could not write {}", zip, e);
-            source.sendError(Text.literal("Could not write " + ConfigFiles.relative(zip)
+            source.sendFailure(Component.literal("Could not write " + ConfigFiles.relative(zip)
                     + " - see the server log."));
             return 0;
         } catch (DefinitionParseException e) {
             DataDrivenVillagers.LOGGER.error("Could not export {}: {}", definition.name(), e.getMessage());
-            source.sendError(Text.literal(e.getMessage()));
+            source.sendFailure(Component.literal(e.getMessage()));
             return 0;
         }
 
@@ -171,28 +169,28 @@ public final class ExportCommand {
         }
     }
 
-    private static int report(ServerCommandSource source, ProfessionDefinition definition, Path zip,
+    private static int report(CommandSourceStack source, ProfessionDefinition definition, Path zip,
                               List<Included> included) {
         for (Included entry : included) {
-            source.sendFeedback(() -> Text.literal(entry.real() ? "[ok] " : "[??] ")
-                    .formatted(entry.real() ? Formatting.GREEN : Formatting.YELLOW)
-                    .append(Text.literal(entry.path()).formatted(Formatting.WHITE))
-                    .append(Text.literal("  " + entry.note()).formatted(Formatting.GRAY)), false);
+            source.sendSuccess(() -> Component.literal(entry.real() ? "[ok] " : "[??] ")
+                    .withStyle(entry.real() ? ChatFormatting.GREEN : ChatFormatting.YELLOW)
+                    .append(Component.literal(entry.path()).withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal("  " + entry.note()).withStyle(ChatFormatting.GRAY)), false);
         }
 
         // From the live trade map, not from the zip: says whether this world uses the exported trades.
-        source.sendFeedback(() -> Text.literal("in this world  ").formatted(Formatting.DARK_AQUA)
-                .append(DataDrivenVillagersCommand.tradeStatus(definition)), false);
+        source.sendSuccess(() -> Component.literal("in this world  ").withStyle(ChatFormatting.DARK_AQUA)
+                .append(DataDrivenVillagersCommand.tradeStatus(source.registryAccess(), definition)), false);
 
-        source.sendFeedback(() -> Text.literal("Wrote ").formatted(Formatting.GREEN)
-                .append(Text.literal(ConfigFiles.relative(zip)).formatted(Formatting.YELLOW)), false);
+        source.sendSuccess(() -> Component.literal("Wrote ").withStyle(ChatFormatting.GREEN)
+                .append(Component.literal(ConfigFiles.relative(zip)).withStyle(ChatFormatting.YELLOW)), false);
 
         long guessed = included.stream().filter(entry -> !entry.real()).count();
         if (guessed > 0) {
-            source.sendFeedback(() -> Text.literal(guessed + " part(s) above are placeholders or missing. "
+            source.sendSuccess(() -> Component.literal(guessed + " part(s) above are placeholders or missing. "
                             + "/ddv scaffold " + definition.name() + " writes them out to be edited, and "
                             + "the readme in the zip says the same thing to whoever unpacks it.")
-                    .formatted(Formatting.YELLOW), false);
+                    .withStyle(ChatFormatting.YELLOW), false);
         }
         return included.size();
     }
@@ -247,7 +245,7 @@ public final class ExportCommand {
         out.closeEntry();
     }
 
-    /// Last line of defense: whatever built `path`, an empty, "." or ".." segment must not reach the zip.
+    /// Rejects an empty, "." or ".." segment in `path`.
     private static void requireSafePath(String path) {
         if (ConfigFiles.hasUnsafeSegment(path)) {
             throw new DefinitionParseException("Cannot put \"" + path + "\" into the zip: an empty, "

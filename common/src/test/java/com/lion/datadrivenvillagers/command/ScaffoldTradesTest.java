@@ -51,7 +51,7 @@ class ScaffoldTradesTest {
         assertEquals(Scaffold.tradesPiece(definition), Scaffold.pieces(definition).get(0));
     }
 
-    /// A valid identifier can still hold ".." path segments; those must not reach a zip entry.
+    /// A valid identifier can hold ".." segments. They must not reach a zip entry.
     @Test
     void aGiftPathThatWouldEscapeTheDatapackIsRejected() {
         ProfessionDefinition definition = parse("baker", """

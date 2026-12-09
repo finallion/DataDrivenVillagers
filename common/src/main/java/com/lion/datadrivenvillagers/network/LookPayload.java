@@ -2,15 +2,13 @@ package com.lion.datadrivenvillagers.network;
 
 import com.lion.datadrivenvillagers.DataDrivenVillagers;
 import com.lion.datadrivenvillagers.profession.HatKind;
-
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.util.Identifier;
-
 import java.util.Locale;
 import java.util.Optional;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 
 /// Server to client: how one profession or villager type looks. Sent on join and after `/ddv reload`,
 /// one packet per definition since vanilla caps a custom payload at one megabyte. Only what the
@@ -28,7 +26,7 @@ public record LookPayload(
         Optional<byte[]> png,
         Optional<Identifier> zombieTexture,
         Optional<byte[]> zombiePng
-) implements CustomPayload {
+) implements CustomPacketPayload {
 
     public enum Kind {
         PROFESSION, TYPE;
@@ -38,36 +36,36 @@ public record LookPayload(
         }
     }
 
-    public static final Id<LookPayload> ID = new Id<>(DataDrivenVillagers.id("look"));
+    public static final Type<LookPayload> ID = new Type<>(DataDrivenVillagers.id("look"));
 
-    public static final PacketCodec<RegistryByteBuf, LookPayload> CODEC =
-            PacketCodec.of(LookPayload::write, LookPayload::read);
+    public static final StreamCodec<RegistryFriendlyByteBuf, LookPayload> CODEC =
+            StreamCodec.ofMember(LookPayload::write, LookPayload::read);
 
-    private static void write(LookPayload payload, RegistryByteBuf buf) {
-        buf.writeEnumConstant(payload.kind());
+    private static void write(LookPayload payload, RegistryFriendlyByteBuf buf) {
+        buf.writeEnum(payload.kind());
         buf.writeIdentifier(payload.target());
         buf.writeIdentifier(payload.definition());
-        buf.writeEnumConstant(payload.hat());
-        buf.writeOptional(payload.texture(), PacketByteBuf::writeIdentifier);
+        buf.writeEnum(payload.hat());
+        buf.writeOptional(payload.texture(), FriendlyByteBuf::writeIdentifier);
         buf.writeOptional(payload.png(), (b, bytes) -> b.writeByteArray(bytes));
-        buf.writeOptional(payload.zombieTexture(), PacketByteBuf::writeIdentifier);
+        buf.writeOptional(payload.zombieTexture(), FriendlyByteBuf::writeIdentifier);
         buf.writeOptional(payload.zombiePng(), (b, bytes) -> b.writeByteArray(bytes));
     }
 
-    private static LookPayload read(RegistryByteBuf buf) {
+    private static LookPayload read(RegistryFriendlyByteBuf buf) {
         return new LookPayload(
-                buf.readEnumConstant(Kind.class),
+                buf.readEnum(Kind.class),
                 buf.readIdentifier(),
                 buf.readIdentifier(),
-                buf.readEnumConstant(HatKind.class),
-                buf.readOptional(PacketByteBuf::readIdentifier),
+                buf.readEnum(HatKind.class),
+                buf.readOptional(FriendlyByteBuf::readIdentifier),
                 buf.readOptional(b -> b.readByteArray(LookSync.MAX_PNG_BYTES)),
-                buf.readOptional(PacketByteBuf::readIdentifier),
+                buf.readOptional(FriendlyByteBuf::readIdentifier),
                 buf.readOptional(b -> b.readByteArray(LookSync.MAX_PNG_BYTES)));
     }
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }

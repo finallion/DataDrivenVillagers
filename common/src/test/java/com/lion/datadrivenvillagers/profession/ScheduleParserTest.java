@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+
 /// Covers the day plan format. Held to the same rules as the three parsers beside it: no registry, no
 /// running game, so every rule a pack author can trip over is checkable here.
 class ScheduleParserTest {
@@ -62,7 +63,7 @@ class ScheduleParserTest {
         }
     }
 
-    /// Before today's first entry, the plan is still under yesterday's last one, matching vanilla's own lookup.
+    /// Before the first entry, the last entry of the previous day applies.
     @Test
     void theLastEntryOfTheDayCarriesIntoTheNext() {
         assertEquals(ScheduleActivity.REST, ScheduleParser.DEFAULT.activityAt(0));
@@ -92,7 +93,7 @@ class ScheduleParserTest {
         assertTrue(plan.worksAtNight());
     }
 
-    /// Sorted on the way in, so entry order alone must not make a reload claim a change.
+    /// Entry order alone must not make a reload report a change.
     @Test
     void sortsEntriesByTime() {
         ScheduleDefinition plan = present("""
@@ -152,7 +153,7 @@ class ScheduleParserTest {
                 () -> parse("{ \"schedule\": [ { \"time\": -1, \"activity\": \"work\" } ] }"));
     }
 
-    /// An activity with no task list leaves nothing for the brain to run; a standing villager looks like a broken mod.
+    /// An activity without a task list leaves the brain nothing to run.
     @Test
     void rejectsAnActivityAVillagerCannotRunOnAClock() {
         DefinitionParseException thrown = assertThrows(DefinitionParseException.class,

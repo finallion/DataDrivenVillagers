@@ -13,17 +13,17 @@ import com.lion.datadrivenvillagers.type.TypeRegistry;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContext;
 
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.village.TradeOffers;
-import net.minecraft.village.VillagerProfession;
-
 import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.permissions.Permission;
+import net.minecraft.server.permissions.PermissionLevel;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
 
 /// Answers the two questions a pack author actually has: what loaded, and why did my file not.
 public final class DataDrivenVillagersCommand {
@@ -43,15 +43,15 @@ public final class DataDrivenVillagersCommand {
             new String[] {"/ddv doctor", "every report into doctor.txt, to paste into an issue"},
             new String[] {"/ddv help", "this list"});
 
-    private static final int READ_PERMISSION_LEVEL = 2;
+    private static final Permission READ_PERMISSION = new Permission.HasCommandLevel(PermissionLevel.GAMEMASTERS);
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
-        dispatcher.register(CommandManager.literal("ddv")
-                .requires(source -> source.hasPermissionLevel(READ_PERMISSION_LEVEL))
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("ddv")
+                .requires(source -> source.permissions().hasPermission(READ_PERMISSION))
                 .executes(Framed.framed(DataDrivenVillagersCommand::help))
-                .then(CommandManager.literal("help").executes(Framed.framed(DataDrivenVillagersCommand::help)))
-                .then(CommandManager.literal("list").executes(Framed.framed(DataDrivenVillagersCommand::list)))
-                .then(CommandManager.literal("errors").executes(Framed.framed(DataDrivenVillagersCommand::errors)))
+                .then(Commands.literal("help").executes(Framed.framed(DataDrivenVillagersCommand::help)))
+                .then(Commands.literal("list").executes(Framed.framed(DataDrivenVillagersCommand::list)))
+                .then(Commands.literal("errors").executes(Framed.framed(DataDrivenVillagersCommand::errors)))
                 .then(WhyCommand.node())
                 .then(BlocksCommand.node())
                 .then(ReloadCommand.node())
@@ -61,45 +61,45 @@ public final class DataDrivenVillagersCommand {
                 .then(EditCommand.node()));
     }
 
-    private static int help(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
+    private static int help(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
         for (String[] line : HELP) {
-            source.sendFeedback(() -> Text.literal(line[0]).formatted(Formatting.WHITE)
-                    .append(Text.literal("  " + line[1]).formatted(Formatting.GRAY)), false);
+            source.sendSuccess(() -> Component.literal(line[0]).withStyle(ChatFormatting.WHITE)
+                    .append(Component.literal("  " + line[1]).withStyle(ChatFormatting.GRAY)), false);
         }
         return HELP.size();
     }
 
-    private static int list(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
+    private static int list(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
         if (ProfessionRegistry.isEmpty() && TypeRegistry.isEmpty() && StructureRegistry.isEmpty()) {
-            source.sendFeedback(() -> Text.literal("Nothing loaded. Files go into ")
-                    .append(Text.literal(ConfigFiles.relative(ProfessionLoader.directory().getParent()))
-                            .formatted(Formatting.YELLOW)), false);
+            source.sendSuccess(() -> Component.literal("Nothing loaded. Files go into ")
+                    .append(Component.literal(ConfigFiles.relative(ProfessionLoader.directory().getParent()))
+                            .withStyle(ChatFormatting.YELLOW)), false);
             return 0;
         }
 
         for (ProfessionDefinition definition : ProfessionRegistry.ordered()) {
-            source.sendFeedback(() -> Text.literal(definition.id().toString()).formatted(Formatting.GREEN)
-                    .append(Text.literal("  station: " + definition.workstations()).formatted(Formatting.GRAY))
-                    .append(Text.literal("  texture: " + textureSource(definition)).formatted(Formatting.GRAY))
+            source.sendSuccess(() -> Component.literal(definition.id().toString()).withStyle(ChatFormatting.GREEN)
+                    .append(Component.literal("  station: " + definition.workstations()).withStyle(ChatFormatting.GRAY))
+                    .append(Component.literal("  texture: " + textureSource(definition)).withStyle(ChatFormatting.GRAY))
                     .append(scheduleNote(definition))
-                    .append(tradeStatus(definition)), false);
+                    .append(tradeStatus(source.registryAccess(), definition)), false);
         }
 
         for (TypeDefinition definition : TypeRegistry.ordered()) {
-            source.sendFeedback(() -> Text.literal(definition.id().toString()).formatted(Formatting.AQUA)
-                    .append(Text.literal("  villager type  biomes: " + definition.biomes().size() + " named, " + definition.biomeTags().size() + " tag(s)")
-                            .formatted(Formatting.GRAY)), false);
+            source.sendSuccess(() -> Component.literal(definition.id().toString()).withStyle(ChatFormatting.AQUA)
+                    .append(Component.literal("  villager type  biomes: " + definition.biomes().size() + " named, " + definition.biomeTags().size() + " tag(s)")
+                            .withStyle(ChatFormatting.GRAY)), false);
         }
         for (StructureDefinition definition : StructureRegistry.ordered()) {
-            source.sendFeedback(() -> Text.literal(definition.id().toString()).formatted(Formatting.GOLD)
-                    .append(Text.literal("  " + (definition.generated()
+            source.sendSuccess(() -> Component.literal(definition.id().toString()).withStyle(ChatFormatting.GOLD)
+                    .append(Component.literal("  " + (definition.generated()
                                     ? "plot around " + definition.workstation().get()
                                     : "structure  " + definition.file().get())
                                     + "  weight " + definition.weight()
                                     + "  " + definition.targetPools().size() + " pool(s)")
-                            .formatted(Formatting.GRAY)), false);
+                            .withStyle(ChatFormatting.GRAY)), false);
         }
 
         return ProfessionRegistry.ordered().size() + TypeRegistry.ordered().size()
@@ -107,10 +107,10 @@ public final class DataDrivenVillagersCommand {
     }
 
     /// Only shown when a file asked for one; every villager already has a "vanilla plan" by default.
-    private static Text scheduleNote(ProfessionDefinition definition) {
+    private static Component scheduleNote(ProfessionDefinition definition) {
         return definition.schedule()
-                .map(plan -> Text.literal("  schedule: " + plan.name()).formatted(Formatting.GRAY))
-                .orElse(Text.empty());
+                .map(plan -> Component.literal("  schedule: " + plan.name()).withStyle(ChatFormatting.GRAY))
+                .orElse(Component.empty());
     }
 
     private static String textureSource(ProfessionDefinition definition) {
@@ -120,20 +120,19 @@ public final class DataDrivenVillagersCommand {
         return definition.textureFile().orElse("vanilla lookup");
     }
 
-    /// Read straight from the vanilla trade map, so this mod carries no build time dependency on VTP.
-    static Text tradeStatus(ProfessionDefinition definition) {
-        RegistryKey<VillagerProfession> key = RegistryKey.of(RegistryKeys.VILLAGER_PROFESSION, definition.id());
-        Int2ObjectMap<TradeOffers.Factory[]> trades = TradeOffers.PROFESSION_TO_LEVELED_TRADE.get(key);
-        if (trades == null || trades.isEmpty()) {
-            return Text.literal("  no trades").formatted(Formatting.RED);
+    static Component tradeStatus(RegistryAccess registries, ProfessionDefinition definition) {
+        ResourceKey<VillagerProfession> key = ResourceKey.create(Registries.VILLAGER_PROFESSION, definition.id());
+        int total = TradeCounts.total(registries, key);
+        if (total == 0) {
+            return Component.literal("  no trades").withStyle(ChatFormatting.RED);
         }
-        int total = trades.values().stream().mapToInt(factories -> factories.length).sum();
-        return Text.literal("  " + total + " trade(s) over " + trades.size() + " tier(s)").formatted(Formatting.AQUA);
+        return Component.literal("  " + total + " trade(s) over " + TradeCounts.tiers(registries, key) + " tier(s)")
+                .withStyle(ChatFormatting.AQUA);
     }
 
     /// All three folders: the reader of this command has one config folder, not three.
-    private static int errors(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
+    private static int errors(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
 
         int shown = 0;
         for (LoadError error : ProfessionRegistry.errors()) {
@@ -147,15 +146,15 @@ public final class DataDrivenVillagersCommand {
         }
 
         if (shown == 0) {
-            source.sendFeedback(() -> Text.literal("No files were rejected.").formatted(Formatting.GREEN), false);
+            source.sendSuccess(() -> Component.literal("No files were rejected.").withStyle(ChatFormatting.GREEN), false);
         }
         return shown;
     }
 
-    private static int report(ServerCommandSource source, String folder, String file, String reason) {
-        source.sendFeedback(() -> Text.literal(folder + "/").formatted(Formatting.DARK_GRAY)
-                .append(Text.literal(file).formatted(Formatting.RED))
-                .append(Text.literal("  " + reason).formatted(Formatting.GRAY)), false);
+    private static int report(CommandSourceStack source, String folder, String file, String reason) {
+        source.sendSuccess(() -> Component.literal(folder + "/").withStyle(ChatFormatting.DARK_GRAY)
+                .append(Component.literal(file).withStyle(ChatFormatting.RED))
+                .append(Component.literal("  " + reason).withStyle(ChatFormatting.GRAY)), false);
         return 1;
     }
 }

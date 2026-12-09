@@ -14,13 +14,11 @@ import com.lion.datadrivenvillagers.type.TypeRegistry;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
-
+import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,20 +40,20 @@ public final class DoctorCommand {
     private DoctorCommand() {
     }
 
-    public static LiteralArgumentBuilder<ServerCommandSource> node() {
-        return CommandManager.literal("doctor")
+    public static LiteralArgumentBuilder<CommandSourceStack> node() {
+        return Commands.literal("doctor")
                 .requires(WriteAccess::allowed)
                 .executes(Framed.framed(DoctorCommand::doctor));
     }
 
-    private static int doctor(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
+    private static int doctor(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
         List<String> lines = new ArrayList<>();
         int broken = 0;
         int reports = 0;
 
         lines.add("DataDrivenVillagers doctor, " + ZonedDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
-        lines.add("Minecraft " + SharedConstants.getGameVersion().name() + ", " + PlatformInfo.loader()
+        lines.add("Minecraft " + SharedConstants.getCurrentVersion().name() + ", " + PlatformInfo.loader()
                 + ", DataDrivenVillagers " + PlatformInfo.modVersion());
         lines.add("Config folder: " + ConfigFiles.relative(ProfessionLoader.directory().getParent()));
         lines.add("Loaded: " + ProfessionRegistry.ordered().size() + " profession(s), "
@@ -105,7 +103,7 @@ public final class DoctorCommand {
             ConfigFiles.writeAtomically(file, String.join("\n", lines) + "\n");
         } catch (IOException e) {
             DataDrivenVillagers.LOGGER.error("Could not write {}", file, e);
-            source.sendError(Text.literal("Could not write " + ConfigFiles.relative(file)
+            source.sendFailure(Component.literal("Could not write " + ConfigFiles.relative(file)
                     + " - see the server log."));
             return 0;
         }
@@ -114,12 +112,12 @@ public final class DoctorCommand {
                 + StructureRegistry.errors().size();
         int finalBroken = broken;
         int finalReports = reports;
-        source.sendFeedback(() -> Text.literal(finalReports + " report(s), " + finalBroken + " broken, "
+        source.sendSuccess(() -> Component.literal(finalReports + " report(s), " + finalBroken + " broken, "
                         + rejected + " file(s) rejected")
-                .formatted(finalBroken + rejected == 0 ? Formatting.GREEN : Formatting.YELLOW), false);
-        source.sendFeedback(() -> Text.literal("Wrote ").formatted(Formatting.GREEN)
-                .append(Text.literal(ConfigFiles.relative(file)).formatted(Formatting.YELLOW))
-                .append(Text.literal("  paste it into an issue as it is.").formatted(Formatting.GRAY)), false);
+                .withStyle(finalBroken + rejected == 0 ? ChatFormatting.GREEN : ChatFormatting.YELLOW), false);
+        source.sendSuccess(() -> Component.literal("Wrote ").withStyle(ChatFormatting.GREEN)
+                .append(Component.literal(ConfigFiles.relative(file)).withStyle(ChatFormatting.YELLOW))
+                .append(Component.literal("  paste it into an issue as it is.").withStyle(ChatFormatting.GRAY)), false);
         return reports;
     }
 

@@ -15,9 +15,8 @@ import com.lion.datadrivenvillagers.network.SyncedLooks;
 import com.lion.datadrivenvillagers.profession.ProfessionLoader;
 import com.lion.datadrivenvillagers.structure.StructureLoader;
 import com.lion.datadrivenvillagers.type.TypeLoader;
-
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
@@ -48,7 +47,7 @@ public class DataDrivenVillagersNeoForge {
         NeoForge.EVENT_BUS.addListener(DataDrivenVillagersNeoForge::onServerAboutToStart);
         NeoForge.EVENT_BUS.addListener(DataDrivenVillagersNeoForge::onServerStopped);
 
-        if (FMLEnvironment.dist.isClient()) {
+        if (FMLEnvironment.getDist().isClient()) {
             DataDrivenVillagersNeoForgeClient.init();
         }
     }
@@ -62,19 +61,17 @@ public class DataDrivenVillagersNeoForge {
         TypeLoader.releaseTagClaims();
     }
 
-    private static void onTagsUpdated(TagsUpdatedEvent event) {
-        if (event.getUpdateCause() == TagsUpdatedEvent.UpdateCause.SERVER_DATA_LOAD) {
-            TypeLoader.claimTags(event.getLookupProvider().getOrThrow(RegistryKeys.BIOME));
-        }
+    private static void onTagsUpdated(TagsUpdatedEvent.ServerDataLoad event) {
+        TypeLoader.claimTags(event.getRegistries().lookupOrThrow(Registries.BIOME));
     }
 
     /// NeoForge fires the villager profession RegisterEvent before the point of interest one.
     private static void onRegister(RegisterEvent event) {
-        if (RegistryKeys.POINT_OF_INTEREST_TYPE.equals(event.getRegistryKey())) {
+        if (Registries.POINT_OF_INTEREST_TYPE.equals(event.getRegistryKey())) {
             ProfessionLoader.registerPointsOfInterest();
-        } else if (RegistryKeys.VILLAGER_PROFESSION.equals(event.getRegistryKey())) {
+        } else if (Registries.VILLAGER_PROFESSION.equals(event.getRegistryKey())) {
             ProfessionLoader.registerProfessions();
-        } else if (RegistryKeys.VILLAGER_TYPE.equals(event.getRegistryKey())) {
+        } else if (Registries.VILLAGER_TYPE.equals(event.getRegistryKey())) {
             TypeLoader.registerTypes();
         }
     }
@@ -93,20 +90,20 @@ public class DataDrivenVillagersNeoForge {
                 (payload, context) -> context.enqueueWork(() -> EditorBridge.result(payload)));
         registrar.playToServer(EditorSavePayload.ID, EditorSavePayload.CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayerEntity player) {
+                    if (context.player() instanceof ServerPlayer player) {
                         EditCommand.save(player, payload);
                     }
                 }));
         registrar.playToServer(EditorTradesPayload.ID, EditorTradesPayload.CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayerEntity player) {
+                    if (context.player() instanceof ServerPlayer player) {
                         EditCommand.trades(player, payload);
                     }
                 }));
     }
 
     private static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayerEntity player) {
+        if (event.getEntity() instanceof ServerPlayer player) {
             LookSync.send(player);
         }
     }

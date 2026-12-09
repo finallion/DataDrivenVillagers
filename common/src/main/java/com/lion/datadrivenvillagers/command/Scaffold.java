@@ -13,11 +13,10 @@ import com.lion.datadrivenvillagers.profession.ProfessionLoader;
 import com.lion.datadrivenvillagers.structure.PlotGenerator;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.Registries;
-import net.minecraft.resource.ResourceType;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -129,8 +128,8 @@ public final class Scaffold {
         entries.add(entry);
 
         JsonObject pool = new JsonObject();
-        pool.addProperty("rolls", 1.0);
-        pool.addProperty("bonus_rolls", 0.0);
+        pool.addProperty("rolls", 1);
+        pool.addProperty("bonus_rolls", 0);
         pool.add("entries", entries);
         JsonArray pools = new JsonArray();
         pools.add(pool);
@@ -169,7 +168,7 @@ public final class Scaffold {
     public static final String STRUCTURE_SUFFIX = "_house";
 
     /// Empty when an override's profession has no job site; otherwise the stall nbt, jigsaw blocks placed.
-    public static Optional<NbtCompound> plot(ProfessionDefinition definition) {
+    public static Optional<CompoundTag> plot(ProfessionDefinition definition) {
         return plotBlock(definition).map(block -> PlotGenerator.plot(block, "plains"));
     }
 
@@ -181,10 +180,10 @@ public final class Scaffold {
         if (!definition.addWorkstations().isEmpty()) {
             return Optional.of(definition.addWorkstations().get(0));
         }
-        return Registries.VILLAGER_PROFESSION.getOptionalValue(definition.target())
+        return BuiltInRegistries.VILLAGER_PROFESSION.getOptional(definition.target())
                 .flatMap(ProfessionLoader::jobSiteOf)
-                .flatMap(poi -> poi.value().blockStates().stream().findFirst())
-                .map(state -> Registries.BLOCK.getId(state.getBlock()));
+                .flatMap(poi -> poi.value().matchingStates().stream().findFirst())
+                .map(state -> BuiltInRegistries.BLOCK.getKey(state.getBlock()));
     }
 
     public static String structureFile(ProfessionDefinition definition) {
@@ -204,27 +203,27 @@ public final class Scaffold {
 
     /// Pack format from the running game, so the pack is never out of date.
     public static String datapackMeta(ProfessionDefinition definition) {
-        return packMeta(packVersion(ResourceType.SERVER_DATA), "Trades and gift for " + definition.target());
+        return packMeta(packVersion(PackType.SERVER_DATA), "Trades and gift for " + definition.target());
     }
 
     public static String resourcepackMeta(ProfessionDefinition definition) {
-        return packMeta(packVersion(ResourceType.CLIENT_RESOURCES), "Name for " + definition.target());
+        return packMeta(packVersion(PackType.CLIENT_RESOURCES), "Name for " + definition.target());
     }
 
     /// For the world datapack the editor's trades button writes into, one file per profession.
     public static String tradesPackMeta() {
-        return packMeta(packVersion(ResourceType.SERVER_DATA),
+        return packMeta(packVersion(PackType.SERVER_DATA),
                 "VillagersTradingPlus trade files started from /ddv edit");
     }
 
-    /// The two pack format constants next to this are deprecated; the version object is not.
-    private static int packVersion(ResourceType type) {
-        return SharedConstants.getGameVersion().packVersion(type);
+    private static int packVersion(PackType type) {
+        return SharedConstants.getCurrentVersion().packVersion(type).major();
     }
 
     private static String packMeta(int format, String description) {
         JsonObject pack = new JsonObject();
-        pack.addProperty("pack_format", format);
+        pack.addProperty("min_format", format);
+        pack.addProperty("max_format", format);
         pack.addProperty("description", description);
         JsonObject json = new JsonObject();
         json.add("pack", pack);

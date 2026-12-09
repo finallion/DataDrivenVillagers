@@ -1,8 +1,7 @@
 package com.lion.datadrivenvillagers.profession;
 
-import net.minecraft.util.Identifier;
-
 import java.util.Set;
+import net.minecraft.resources.Identifier;
 
 /// Vanilla block ids that generated structures place in bulk, not world generation features. Claiming
 /// one as a workstation is legal, but every placed block of that kind becomes a point of interest.
@@ -21,6 +20,6 @@ final class StructureBulkBlocks {
             id("bamboo_planks"), id("crimson_planks"), id("warped_planks"));
 
     private static Identifier id(String path) {
-        return Identifier.ofVanilla(path);
+        return Identifier.withDefaultNamespace(path);
     }
 }

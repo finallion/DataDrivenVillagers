@@ -1,9 +1,9 @@
 package com.lion.datadrivenvillagers.command;
 
 import com.mojang.brigadier.Command;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
 
 /// Prints the typed command as a divider above its own output.
 final class Framed {
@@ -13,13 +13,13 @@ final class Framed {
     private Framed() {
     }
 
-    static Command<ServerCommandSource> framed(Command<ServerCommandSource> command) {
+    static Command<CommandSourceStack> framed(Command<CommandSourceStack> command) {
         return context -> {
             String typed = "/" + context.getInput();
-            context.getSource().sendFeedback(() -> Text.literal(RULE + " ")
-                    .append(Text.literal(typed).formatted(Formatting.WHITE))
-                    .append(Text.literal(" " + RULE))
-                    .formatted(Formatting.DARK_GRAY), false);
+            context.getSource().sendSuccess(() -> Component.literal(RULE + " ")
+                    .append(Component.literal(typed).withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal(" " + RULE))
+                    .withStyle(ChatFormatting.DARK_GRAY), false);
             return command.run(context);
         };
     }

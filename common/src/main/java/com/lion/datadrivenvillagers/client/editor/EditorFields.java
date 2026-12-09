@@ -6,20 +6,17 @@ import com.lion.datadrivenvillagers.profession.EntityRange;
 import com.lion.datadrivenvillagers.profession.ProfessionDefinition;
 import com.lion.datadrivenvillagers.profession.ProfessionLoader;
 import com.lion.datadrivenvillagers.profession.ProfessionParser;
-
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 
 /// What every field is, in one place: its name, what happens when it is left alone, what it means, and
 /// where the values it accepts come from.
 public final class EditorFields {
 
-    /// What a value looks like, which decides both the widget and how it is written back.
     public enum Shape {
         TEXT, LIST, NUMBER, RANGES
     }
@@ -36,7 +33,7 @@ public final class EditorFields {
     /// @param help        shown on hovering the label, first line saying what the field does
     public record Spec(String key, String label, Shape shape, Source source, String placeholder, String help) {
 
-        /// Baked into `VillagerProfession`/`PointOfInterestType` at registration; a reload cannot reach them.
+        /// Baked into the profession and POI records at registration; a reload cannot reach them.
         Spec needsRestart() {
             return new Spec(key, label + " *", shape, source, placeholder,
                     help + "\n\nChanging this on a profession that already exists needs a restart: it "
@@ -209,20 +206,20 @@ public final class EditorFields {
         return switch (source) {
             case NONE -> List.of();
             case FREE_BLOCK -> freeBlocks();
-            case BLOCK -> List.copyOf(Registries.BLOCK.getIds());
-            case ENTITY -> List.copyOf(Registries.ENTITY_TYPE.getIds());
-            case ITEM -> List.copyOf(Registries.ITEM.getIds());
-            case SOUND -> List.copyOf(Registries.SOUND_EVENT.getIds());
-            case VILLAGER_TYPE -> List.copyOf(Registries.VILLAGER_TYPE.getIds());
-            case PROFESSION -> List.copyOf(Registries.VILLAGER_PROFESSION.getIds());
+            case BLOCK -> List.copyOf(BuiltInRegistries.BLOCK.keySet());
+            case ENTITY -> List.copyOf(BuiltInRegistries.ENTITY_TYPE.keySet());
+            case ITEM -> List.copyOf(BuiltInRegistries.ITEM.keySet());
+            case SOUND -> List.copyOf(BuiltInRegistries.SOUND_EVENT.keySet());
+            case VILLAGER_TYPE -> List.copyOf(BuiltInRegistries.VILLAGER_TYPE.keySet());
+            case PROFESSION -> List.copyOf(BuiltInRegistries.VILLAGER_PROFESSION.keySet());
         };
     }
 
     private static List<Identifier> freeBlocks() {
         if (freeBlocks == null) {
             List<Identifier> free = new ArrayList<>();
-            for (Identifier id : Registries.BLOCK.getIds()) {
-                Registries.BLOCK.getOptionalValue(id).ifPresent(block -> {
+            for (Identifier id : BuiltInRegistries.BLOCK.keySet()) {
+                BuiltInRegistries.BLOCK.getOptional(id).ifPresent(block -> {
                     if (!ProfessionLoader.isNaturalBlock(id) && ProfessionLoader.existingOwner(
                             PointOfInterestTypesAccessor.ddv$getStatesOfBlock(block)).isEmpty()) {
                         free.add(id);
@@ -240,14 +237,14 @@ public final class EditorFields {
         if (id == null) {
             return Optional.empty();
         }
-        return Registries.BLOCK.getOptionalValue(id)
+        return BuiltInRegistries.BLOCK.getOptional(id)
                 .flatMap(block -> ProfessionLoader.existingOwner(PointOfInterestTypesAccessor.ddv$getStatesOfBlock(block)));
     }
 
     /// True for an id absent from the block registry, so the screen can flag it before save does.
     public static boolean unknownBlock(String blockId) {
         Identifier id = Identifier.tryParse(blockId.trim());
-        return id == null || Registries.BLOCK.getOptionalValue(id).isEmpty();
+        return id == null || BuiltInRegistries.BLOCK.getOptional(id).isEmpty();
     }
 
     /// Dropped when a world is left, because what is free depends on what that world had registered.

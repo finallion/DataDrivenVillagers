@@ -6,8 +6,9 @@ trades.
 
 No Java, no fork, no resource pack required.
 
-- Minecraft 1.21.8, Fabric and NeoForge
+- Minecraft 26.1.2, Fabric and NeoForge
 - Fabric additionally needs Fabric API
+- VillagersTradingPlus is required on both loaders
 
 ## Quick start
 

@@ -1,26 +1,23 @@
 package com.lion.datadrivenvillagers.network;
 
 import com.lion.datadrivenvillagers.DataDrivenVillagers;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
-
-/// Server to client, before the first {@link LookPayload}: a server with this mod is now the authority
-/// on looks. Sent alone when the server has no definitions, so the client stops using its own folder
-/// even then.
+/// Server to client, sent before the first {@link LookPayload}. The server decides the looks.
 ///
 /// @param count how many looks follow, for the log only
-public record LooksBeginPayload(int count) implements CustomPayload {
+public record LooksBeginPayload(int count) implements CustomPacketPayload {
 
-    public static final Id<LooksBeginPayload> ID = new Id<>(DataDrivenVillagers.id("looks_begin"));
+    public static final Type<LooksBeginPayload> ID = new Type<>(DataDrivenVillagers.id("looks_begin"));
 
-    public static final PacketCodec<RegistryByteBuf, LooksBeginPayload> CODEC = PacketCodec.of(
+    public static final StreamCodec<RegistryFriendlyByteBuf, LooksBeginPayload> CODEC = StreamCodec.ofMember(
             (payload, buf) -> buf.writeVarInt(payload.count()),
             buf -> new LooksBeginPayload(buf.readVarInt()));
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }

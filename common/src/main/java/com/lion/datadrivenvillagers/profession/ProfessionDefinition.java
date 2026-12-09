@@ -1,16 +1,14 @@
 package com.lion.datadrivenvillagers.profession;
 
 import com.lion.datadrivenvillagers.TexturedDefinition;
-
-import net.minecraft.util.Identifier;
-
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 /// One parsed profession file. Pure data; identifiers are resolved against the registries in
 /// {@link ProfessionLoader}. Fields marked "per villager" are looked up at runtime through the
 /// profession id, so they follow a reload and apply to overrides; the others are frozen into the
-/// `VillagerProfession`/`PointOfInterestType` record at registration.
+/// `VillagerProfession`/`PoiType` record at registration.
 public record ProfessionDefinition(
         Identifier id,
         Optional<Identifier> overrides,
@@ -37,7 +35,6 @@ public record ProfessionDefinition(
         int searchDistance
 ) implements TexturedDefinition {
 
-    /// `MobEntity.createMobAttributes` max health, which `createVillagerAttributes` leaves unchanged in 1.21.8.
     public static final double VANILLA_HEALTH = 20.0;
 
     public String name() {
