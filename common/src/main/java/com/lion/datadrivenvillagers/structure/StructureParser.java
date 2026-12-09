@@ -5,12 +5,10 @@ import com.lion.datadrivenvillagers.ConfigFiles;
 import com.lion.datadrivenvillagers.DataDrivenVillagers;
 import com.lion.datadrivenvillagers.DefinitionParseException;
 import com.lion.datadrivenvillagers.JsonFields;
-
-import net.minecraft.util.Identifier;
-
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 /// Turns one json file into a {@link StructureDefinition}. No registry access, so it is unit testable
 /// without booting Minecraft.

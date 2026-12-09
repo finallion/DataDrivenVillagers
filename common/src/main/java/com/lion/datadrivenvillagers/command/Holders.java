@@ -1,23 +1,22 @@
 package com.lion.datadrivenvillagers.command;
 
-import net.minecraft.entity.ai.brain.Brain;
-import net.minecraft.entity.ai.brain.MemoryModuleType;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.GlobalPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.poi.PointOfInterest;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.lion.datadrivenvillagers.profession.ProfessionBehaviours;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.village.poi.PoiRecord;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
-/// Who holds the places on a job site block: villagers working there (JOB_SITE) or on the way
-/// (POTENTIAL_JOB_SITE, the ticket is taken when the villager sets off). A place this misses is not
-/// proof the holder is gone: it may be further away, or its chunk may not be loaded. Read-only.
+/// Who holds the places on a job site block: villagers working there or on the way.
+/// A place this misses is not proof the holder is gone: it may be out of range or unloaded.
 final class Holders {
 
     /// Wider than the 48-block station list, but still finite: a distant holder is not found here.
@@ -30,28 +29,28 @@ final class Holders {
     private Holders() {
     }
 
-    static Holders around(ServerWorld world, BlockPos centre) {
+    static Holders around(ServerLevel world, BlockPos centre) {
         Holders holders = new Holders();
-        Box box = Box.of(Vec3d.ofCenter(centre), REACH * 2, REACH * 2, REACH * 2);
-        for (VillagerEntity villager : world.getEntitiesByClass(VillagerEntity.class, box, any -> true)) {
-            Brain<VillagerEntity> brain = villager.getBrain();
+        AABB box = AABB.ofSize(Vec3.atCenterOf(centre), REACH * 2, REACH * 2, REACH * 2);
+        for (Villager villager : world.getEntitiesOfClass(Villager.class, box, any -> true)) {
+            Brain<Villager> brain = villager.getBrain();
             count(brain, MemoryModuleType.JOB_SITE, world, holders.working);
             count(brain, MemoryModuleType.POTENTIAL_JOB_SITE, world, holders.coming);
         }
         return holders;
     }
 
-    private static void count(Brain<VillagerEntity> brain, MemoryModuleType<GlobalPos> memory,
-                              ServerWorld world, Map<BlockPos, Integer> into) {
-        brain.getOptionalMemory(memory)
-                .filter(pos -> pos.dimension().equals(world.getRegistryKey()))
+    private static void count(Brain<Villager> brain, MemoryModuleType<GlobalPos> memory,
+                              ServerLevel world, Map<BlockPos, Integer> into) {
+        ProfessionBehaviours.memory(brain, memory)
+                .filter(pos -> pos.dimension().equals(world.dimension()))
                 .ifPresent(pos -> into.merge(pos.pos(), 1, Integer::sum));
     }
 
     /// "1/3 free, 1 working there, 1 not accounted for". Also counts towards {@link #unaccountedNote}.
-    String describe(PointOfInterest station) {
+    String describe(PoiRecord station) {
         int free = station.getFreeTickets();
-        int total = station.getType().value().ticketCount();
+        int total = station.getPoiType().value().maxTickets();
         int taken = total - free;
         if (taken <= 0) {
             return free + "/" + total + " free";

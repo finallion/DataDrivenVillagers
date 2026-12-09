@@ -1,29 +1,27 @@
 package com.lion.datadrivenvillagers.mixin;
 
 import com.lion.datadrivenvillagers.profession.ProfessionBehaviours;
-
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.ai.brain.sensor.VillagerHostilesSensor;
-import net.minecraft.server.world.ServerWorld;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.sensing.VillagerHostilesSensor;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/// `flees_from` and `flees_only_from`. The sensor's danger map is private and immutable, so `matches`
+/// `flees_from` and `flees_only_from`. The sensor's danger map is private and immutable, so `isMatchingEntity`
 /// is answered ahead of it: `flees_from` only ever answers yes and falls through otherwise;
 /// `flees_only_from` answers yes or no and vanilla is never asked.
 @Mixin(VillagerHostilesSensor.class)
 public abstract class VillagerHostilesSensorMixin {
 
     @Inject(
-            method = "matches(Lnet/minecraft/server/world/ServerWorld;Lnet/minecraft/entity/LivingEntity;Lnet/minecraft/entity/LivingEntity;)Z",
+            method = "isMatchingEntity(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;)Z",
             at = @At("HEAD"),
             cancellable = true
     )
     private void datadrivenvillagers$fearMore(
-            ServerWorld world,
+            ServerLevel world,
             LivingEntity villager,
             LivingEntity other,
             CallbackInfoReturnable<Boolean> cir

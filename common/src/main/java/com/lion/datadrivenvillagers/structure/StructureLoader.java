@@ -13,17 +13,15 @@ import com.lion.datadrivenvillagers.mixin.StructurePoolAccessor;
 import com.lion.datadrivenvillagers.platform.ConfigDirectory;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.structure.pool.StructurePool;
-import net.minecraft.structure.pool.StructurePoolElement;
-import net.minecraft.structure.processor.StructureProcessorList;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
+import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorList;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -58,7 +56,7 @@ public final class StructureLoader {
         return ConfigDirectory.getConfigDirectory().resolve(DataDrivenVillagers.MOD_ID).resolve(FOLDER);
     }
 
-    /// Re-checks the same door the parser already locked: the file name must stay a plain file name.
+    /// Second check that the file name is a plain file name.
     public static Path fileOf(StructureDefinition definition) {
         String name = definition.file().orElseThrow(() ->
                 new IllegalStateException(definition.id() + " is a generated plot and has no file"));
@@ -67,7 +65,6 @@ public final class StructureLoader {
                         + "\", which is not a file inside " + ConfigFiles.relative(directory())));
     }
 
-    /// Re-runnable: a previous run's elements are removed before this one adds its own.
     public static List<ReloadOutcome> load(MinecraftServer server) {
         Map<Identifier, StructureDefinition> before = new LinkedHashMap<>();
         StructureRegistry.ordered().forEach(definition -> before.put(definition.id(), definition));
@@ -76,9 +73,9 @@ public final class StructureLoader {
         List<StructureDefinition> fresh = new ArrayList<>();
         parseInto(fresh);
 
-        Registry<StructurePool> pools = server.getRegistryManager().getOrThrow(RegistryKeys.TEMPLATE_POOL);
+        Registry<StructureTemplatePool> pools = server.registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL);
         Registry<StructureProcessorList> processors =
-                server.getRegistryManager().getOrThrow(RegistryKeys.PROCESSOR_LIST);
+                server.registryAccess().lookupOrThrow(Registries.PROCESSOR_LIST);
 
         Set<Identifier> present = new LinkedHashSet<>();
         for (StructureDefinition definition : fresh) {
@@ -140,14 +137,14 @@ public final class StructureLoader {
     }
 
     /// Collects this file's elements per pool; the take-back and the add happen together in swapPools.
-    private static int inject(StructureDefinition definition, Registry<StructurePool> pools,
+    private static int inject(StructureDefinition definition, Registry<StructureTemplatePool> pools,
                               Registry<StructureProcessorList> processors,
                               Map<Identifier, List<StructurePoolElement>> additions,
                               Map<Identifier, List<StructurePoolElement>> nextInjected) {
         List<Identifier> missing = new ArrayList<>();
         int wired = 0;
         for (Identifier poolId : definition.targetPools()) {
-            if (pools.getOptionalValue(poolId).isEmpty()) {
+            if (pools.getOptional(poolId).isEmpty()) {
                 missing.add(poolId);
                 continue;
             }
@@ -179,33 +176,33 @@ public final class StructureLoader {
     /// @return null when the named processor list does not exist in this world; the error is recorded
     private static StructurePoolElement element(StructureDefinition definition, Identifier templateId,
                                                 Registry<StructureProcessorList> processors) {
-        // Legacy single elements, like vanilla's houses, ignore air; the modern kind carves a box and places it.
-        StructurePool.Projection projection = definition.ground() == GroundKind.RIGID
-                ? StructurePool.Projection.RIGID
-                : StructurePool.Projection.TERRAIN_MATCHING;
+        // Legacy single elements ignore air. The modern kind carves a box.
+        StructureTemplatePool.Projection projection = definition.ground() == GroundKind.RIGID
+                ? StructureTemplatePool.Projection.RIGID
+                : StructureTemplatePool.Projection.TERRAIN_MATCHING;
         String location = templateId.toString();
 
         if (definition.processors().isEmpty()) {
-            return StructurePoolElement.ofLegacySingle(location).apply(projection);
+            return StructurePoolElement.legacy(location).apply(projection);
         }
 
         Identifier id = definition.processors().get();
-        Optional<RegistryEntry.Reference<StructureProcessorList>> entry = processors.getEntry(id);
+        Optional<Holder.Reference<StructureProcessorList>> entry = processors.get(id);
         if (entry.isEmpty()) {
             StructureRegistry.addError(definition.name() + EXTENSION,
                     "\"processors\" names " + id + ", which is not a processor list in this world");
             return null;
         }
-        return StructurePoolElement.ofProcessedLegacySingle(location, entry.get()).apply(projection);
+        return StructurePoolElement.legacy(location, entry.get()).apply(projection);
     }
 
     /// One swap per pool: the last generation's pieces come out and this one's go in, in the same copy.
-    private static void swapPools(Registry<StructurePool> pools, Map<Identifier, List<StructurePoolElement>> additions,
+    private static void swapPools(Registry<StructureTemplatePool> pools, Map<Identifier, List<StructurePoolElement>> additions,
                                   Map<Identifier, List<StructurePoolElement>> nextInjected) {
         Set<Identifier> poolIds = new LinkedHashSet<>(INJECTED.keySet());
         poolIds.addAll(additions.keySet());
         for (Identifier poolId : poolIds) {
-            pools.getOptionalValue(poolId).ifPresent(pool -> {
+            pools.getOptional(poolId).ifPresent(pool -> {
                 StructurePoolAccessor accessor = (StructurePoolAccessor) pool;
                 ObjectArrayList<StructurePoolElement> copy = new ObjectArrayList<>(accessor.ddv$elements());
                 List<StructurePoolElement> old = INJECTED.get(poolId);
@@ -251,7 +248,7 @@ public final class StructureLoader {
                         + ", which is not a file in " + ConfigFiles.relative(directory()));
             }
             // The template reader turns an unknown block into air silently; the block registry is complete by now.
-            if (definition.generated() && !Registries.BLOCK.containsId(definition.workstation().get())) {
+            if (definition.generated() && !BuiltInRegistries.BLOCK.containsKey(definition.workstation().get())) {
                 throw new DefinitionParseException("\"workstation\" names " + definition.workstation().get()
                         + ", which is not a block in this game");
             }

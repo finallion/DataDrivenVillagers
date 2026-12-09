@@ -4,15 +4,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.lion.datadrivenvillagers.DefinitionParseException;
 import com.lion.datadrivenvillagers.JsonFields;
-
-import net.minecraft.util.Identifier;
-
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 /// What a profession goes after, and how hard it hits. A vanilla villager has no attack damage
-/// attribute, no `ATTACK_TARGET` memory and no attack task; mixins add all three to every villager,
-/// and only a profession with `attacks` gets the piglin's four attack tasks in its core list.
+/// attribute and no attack task; a mixin adds the attribute to every villager, and only a
+/// profession with `attacks` gets the piglin's four attack tasks in its core list.
 ///
 /// @param targets  entity types and the distance from which the villager goes for them
 /// @param damage   final value of the attack damage attribute
@@ -24,7 +22,7 @@ public record Attack(List<EntityRange> targets, double damage, int cooldown) {
 
     /// A zombie does 3, a fist 1: wins against one zombie, loses against two.
     public static final double DEFAULT_DAMAGE = 2.0;
-    /// Vanilla's `MeleeAttackTask` cooldown for a piglin.
+    /// Vanilla piglin melee attack cooldown.
     public static final int DEFAULT_COOLDOWN = 20;
 
     public static Optional<Attack> parse(JsonObject root) {

@@ -5,10 +5,9 @@ import com.lion.datadrivenvillagers.DefinitionParseException;
 import java.util.Arrays;
 import java.util.Locale;
 
-/// Mirrors four of vanilla's `Activity` constants without referencing them, so the parser needs no
-/// registry. Only these four: `VillagerEntity.initBrain` gives an adult villager task lists for
-/// exactly these, plus `core` (always on) and `panic`, `raid`, `pre_raid`, `hide` (started by
-/// sensors). An activity without a task list, like `play`, leaves the brain with nothing to run.
+/// Mirrors four of vanilla's `Activity` constants, so the parser needs no registry.
+/// An adult villager has task lists for exactly these four, plus the always-on core and sensor-started activities.
+/// An activity without a task list, like `play`, leaves the brain with nothing to run.
 public enum ScheduleActivity {
     IDLE,
     /// Needs the `JOB_SITE` memory.

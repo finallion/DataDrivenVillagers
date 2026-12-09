@@ -3,12 +3,10 @@ package com.lion.datadrivenvillagers;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-
-import net.minecraft.util.Identifier;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 /// Reads fields out of a definition file. Every error message names the field: it ends up in
 /// `/ddv errors`.

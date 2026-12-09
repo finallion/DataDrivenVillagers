@@ -1,51 +1,45 @@
 package com.lion.datadrivenvillagers.mixin;
 
+import com.lion.datadrivenvillagers.profession.PlannedBrain;
 import com.lion.datadrivenvillagers.profession.ProfessionAttributes;
 import com.lion.datadrivenvillagers.profession.VillagerSchedules;
-
-import net.minecraft.entity.ai.brain.Brain;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.storage.ReadView;
-
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.storage.ValueInput;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/// Applies the profession's day plan, attack damage and max health at the tail of `initBrain`.
-/// Vanilla gives every adult `Schedule.VILLAGER_DEFAULT`; `initBrain` ends with `refreshActivities`,
-/// so the brain switches to our plan on the next `ScheduleActivityTask` run, at most 20 ticks later.
-/// `reinitializeBrain` (job taken or lost, or a fresh load) calls `initBrain`, so this also runs on
-/// every profession change.
-@Mixin(VillagerEntity.class)
+/// Applies the profession's day plan, attack damage and max health at the tail of `registerBrainGoals`.
+/// `refreshBrain` (job taken or lost, or a fresh load) calls it, so this also runs on every profession change.
+@Mixin(Villager.class)
 public abstract class VillagerEntityMixin {
 
-    @Inject(method = "initBrain(Lnet/minecraft/entity/ai/brain/Brain;)V", at = @At("TAIL"))
-    private void datadrivenvillagers$applySchedule(Brain<VillagerEntity> brain, CallbackInfo ci) {
-        VillagerEntity villager = (VillagerEntity) (Object) this;
+    @Inject(method = "registerBrainGoals(Lnet/minecraft/world/entity/ai/Brain;)V", at = @At("TAIL"))
+    private void datadrivenvillagers$applySchedule(Brain<Villager> brain, CallbackInfo ci) {
+        Villager villager = (Villager) (Object) this;
 
-        // The brain never ticks on the client, and VillagerSchedules keeps a server-only static map.
-        if (villager.getWorld().isClient) {
+        // The brain never ticks on the client.
+        if (villager.level().isClientSide()) {
             return;
         }
 
-        // A baby keeps VILLAGER_BABY; its attributes still follow the profession.
-        if (!villager.isBaby()) {
-            villager.getVillagerData().profession().getKey()
-                    .map(RegistryKey::getValue)
-                    .flatMap(VillagerSchedules::of)
-                    .ifPresent(brain::setSchedule);
-        }
+        ((PlannedBrain) brain).datadrivenvillagers$setPlan(villager.isBaby() ? null
+                : villager.getVillagerData().profession().unwrapKey()
+                        .map(ResourceKey::identifier)
+                        .flatMap(VillagerSchedules::of)
+                        .orElse(null));
 
         ProfessionAttributes.apply(villager);
     }
 
     /// LivingEntity clamps `Health` before the profession is known; this sets it again against the final maximum.
-    @Inject(method = "readCustomData(Lnet/minecraft/storage/ReadView;)V", at = @At("TAIL"))
-    private void datadrivenvillagers$restoreHealth(ReadView view, CallbackInfo ci) {
-        VillagerEntity villager = (VillagerEntity) (Object) this;
+    @Inject(method = "readAdditionalSaveData(Lnet/minecraft/world/level/storage/ValueInput;)V", at = @At("TAIL"))
+    private void datadrivenvillagers$restoreHealth(ValueInput view, CallbackInfo ci) {
+        Villager villager = (Villager) (Object) this;
         ProfessionAttributes.apply(villager);
-        villager.setHealth(view.getFloat("Health", villager.getHealth()));
+        villager.setHealth(view.getFloatOr("Health", villager.getHealth()));
     }
 }

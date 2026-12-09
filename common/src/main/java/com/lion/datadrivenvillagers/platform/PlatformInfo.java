@@ -1,8 +1,7 @@
 package com.lion.datadrivenvillagers.platform;
 
 import dev.architectury.injectables.annotations.ExpectPlatform;
-
-import net.minecraft.util.Identifier;
+import net.minecraft.resources.Identifier;
 
 /// Loader name and version, mod version, mod presence; for the doctor report and the trades button.
 public class PlatformInfo {

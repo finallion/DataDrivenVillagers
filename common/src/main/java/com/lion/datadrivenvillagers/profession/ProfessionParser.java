@@ -4,12 +4,10 @@ import com.google.gson.JsonObject;
 import com.lion.datadrivenvillagers.DataDrivenVillagers;
 import com.lion.datadrivenvillagers.DefinitionParseException;
 import com.lion.datadrivenvillagers.JsonFields;
-
-import net.minecraft.util.Identifier;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 /// Turns one json file into a {@link ProfessionDefinition}. No registry access, so the format is
 /// unit testable without booting Minecraft.
@@ -73,7 +71,7 @@ public final class ProfessionParser {
         int ticketCount = JsonFields.positiveInt(root, "ticket_count", DEFAULT_TICKET_COUNT);
         int searchDistance = JsonFields.positiveInt(root, "search_distance", DEFAULT_SEARCH_DISTANCE);
         if (workBehaviour == WorkBehaviour.FARM && overrides.isPresent()
-                && !overrides.get().equals(Identifier.ofVanilla("farmer"))) {
+                && !overrides.get().equals(Identifier.withDefaultNamespace("farmer"))) {
             // The farm task needs farmland in SECONDARY_JOB_SITE; an override's target has that frozen.
             throw new DefinitionParseException("\"work_behaviour\": \"farm\" cannot be given to an override: "
                     + overrides.get() + " does not know farmland as a secondary job site, and that list "
@@ -149,9 +147,9 @@ public final class ProfessionParser {
         }
     }
 
-    /// `minecraft:farmer`'s 1.21.8 values (`registerAndGetDefault`): four items, not the six newer versions have.
+    /// Vanilla farmer default items.
     public static final List<Identifier> FARM_GATHERABLE = List.of(
-            Identifier.ofVanilla("wheat"), Identifier.ofVanilla("wheat_seeds"),
-            Identifier.ofVanilla("beetroot_seeds"), Identifier.ofVanilla("bone_meal"));
-    public static final List<Identifier> FARM_SECONDARY_SITES = List.of(Identifier.ofVanilla("farmland"));
+            Identifier.withDefaultNamespace("wheat"), Identifier.withDefaultNamespace("wheat_seeds"),
+            Identifier.withDefaultNamespace("beetroot_seeds"), Identifier.withDefaultNamespace("bone_meal"));
+    public static final List<Identifier> FARM_SECONDARY_SITES = List.of(Identifier.withDefaultNamespace("farmland"));
 }

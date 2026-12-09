@@ -28,38 +28,6 @@ import com.lion.datadrivenvillagers.type.TypeRegistry;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-
-import net.minecraft.block.Block;
-import net.minecraft.command.CommandSource;
-import net.minecraft.command.argument.IdentifierArgumentType;
-import net.minecraft.loot.LootTable;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.entry.RegistryEntryList;
-import net.minecraft.registry.tag.PointOfInterestTypeTags;
-import net.minecraft.registry.tag.TagKey;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.structure.StructureTemplate;
-import net.minecraft.structure.pool.SinglePoolElement;
-import net.minecraft.structure.pool.StructurePool;
-import net.minecraft.structure.pool.StructurePoolElement;
-import net.minecraft.text.Text;
-import net.minecraft.util.BlockRotation;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3i;
-import net.minecraft.village.VillagerProfession;
-import net.minecraft.village.VillagerType;
-import net.minecraft.world.biome.Biome;
-import net.minecraft.world.poi.PointOfInterest;
-import net.minecraft.world.poi.PointOfInterestStorage;
-import net.minecraft.world.poi.PointOfInterestType;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -69,14 +37,44 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.Registry;
+import net.minecraft.core.Vec3i;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.PoiTypeTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import net.minecraft.world.entity.ai.village.poi.PoiRecord;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.entity.npc.villager.VillagerType;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
+import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
+import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.storage.loot.LootTable;
 
 /// `/ddv why <name>`: walks the chain behind a profession, type or structure and names the link that
 /// broke. Every check reads the runtime state vanilla reads (registries, POI_STATES_TO_TYPE, tags,
 /// pools), never the loader's own records, because another mod can undo any of them after startup.
 public final class WhyCommand {
 
-    private static final SuggestionProvider<ServerCommandSource> KNOWN_NAMES =
-            (context, builder) -> CommandSource.suggestIdentifiers(knownNames(), builder);
+    private static final SuggestionProvider<CommandSourceStack> KNOWN_NAMES =
+            (context, builder) -> SharedSuggestionProvider.suggestResource(knownNames(), builder);
 
     private static final int STATION_RADIUS = 48;
     private static final int SHORT_LIST_LIMIT = 3;
@@ -85,11 +83,11 @@ public final class WhyCommand {
     private WhyCommand() {
     }
 
-    public static LiteralArgumentBuilder<ServerCommandSource> node() {
-        return CommandManager.literal("why")
+    public static LiteralArgumentBuilder<CommandSourceStack> node() {
+        return Commands.literal("why")
                 // Before the name argument, or "villager" would parse as an id.
                 .then(VillagerWhy.node())
-                .then(CommandManager.argument("name", IdentifierArgumentType.identifier())
+                .then(Commands.argument("name", IdentifierArgument.id())
                         .suggests(KNOWN_NAMES)
                         .executes(Framed.framed(WhyCommand::why)));
     }
@@ -97,7 +95,7 @@ public final class WhyCommand {
     /// Loaded ids plus the file names of rejected files.
     private static List<Identifier> knownNames() {
         List<Identifier> names = new ArrayList<>(ProfessionRegistry.definitions().keySet());
-        // Overrides are keyed by the vanilla id they change; their own file name is offered as well.
+        // Overrides are keyed by the vanilla id. Offer their file name too.
         ProfessionRegistry.ordered().stream().filter(ProfessionDefinition::isOverride)
                 .forEach(definition -> names.add(definition.id()));
         TypeRegistry.ordered().forEach(definition -> names.add(definition.id()));
@@ -114,9 +112,9 @@ public final class WhyCommand {
         return Optional.ofNullable(Identifier.tryParse(DataDrivenVillagers.MOD_ID + ":" + base));
     }
 
-    private static int why(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
-        Identifier asked = IdentifierArgumentType.getIdentifier(context, "name");
+    private static int why(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        Identifier asked = IdentifierArgument.getId(context, "name");
 
         // A bare word arrives as minecraft:<word>; tried as typed, our namespace, then as file name.
         Optional<ProfessionDefinition> profession = ProfessionRegistry.get(asked)
@@ -145,14 +143,14 @@ public final class WhyCommand {
     }
 
     /// Chain: profession registered, accepts a job site, job site in `acquirable_job_site`, a block leads back to it.
-    static Report professionReport(ServerCommandSource source, ProfessionDefinition definition) {
+    static Report professionReport(CommandSourceStack source, ProfessionDefinition definition) {
         Report report = new Report();
         Identifier target = definition.target();
         report.header(target, (definition.isOverride() ? "override" : "profession")
                 + ", from " + definition.name() + ".json");
         report.ok("file loaded", definition.name() + ".json");
 
-        Optional<VillagerProfession> registered = Registries.VILLAGER_PROFESSION.getOptionalValue(target);
+        Optional<VillagerProfession> registered = BuiltInRegistries.VILLAGER_PROFESSION.getOptional(target);
         if (registered.isEmpty()) {
             report.broken("profession registered", target + " is not in the registry",
                     definition.isOverride()
@@ -166,7 +164,7 @@ public final class WhyCommand {
         }
         report.ok("profession registered", target.toString());
 
-        Optional<RegistryEntry<PointOfInterestType>> jobSite = ProfessionLoader.jobSiteOf(registered.get());
+        Optional<Holder<PoiType>> jobSite = ProfessionLoader.jobSiteOf(registered.get());
         if (jobSite.isEmpty()) {
             // An override of a profession without a job site (nitwit) is legitimate.
             if (definition.isOverride()) {
@@ -181,13 +179,13 @@ public final class WhyCommand {
             return finish(source, report, definition, null);
         }
 
-        RegistryEntry<PointOfInterestType> poi = jobSite.get();
-        report.ok("job site accepted by it", poi.getIdAsString() + blocksOf(poi));
+        Holder<PoiType> poi = jobSite.get();
+        report.ok("job site accepted by it", poi.getRegisteredName() + blocksOf(poi));
 
-        if (poi.isIn(PointOfInterestTypeTags.ACQUIRABLE_JOB_SITE)) {
+        if (poi.is(PoiTypeTags.ACQUIRABLE_JOB_SITE)) {
             report.ok("job site is in acquirable_job_site", "");
         } else {
-            report.broken("job site is in acquirable_job_site", poi.getIdAsString() + " is not in the tag",
+            report.broken("job site is in acquirable_job_site", poi.getRegisteredName() + " is not in the tag",
                     "without the tag the job site sensor never looks at the block, however correct "
                             + "everything else is. The tag is filled while a world loads.");
         }
@@ -198,7 +196,7 @@ public final class WhyCommand {
 
     /// On Fabric, a later-registered point of interest silently takes over a block state in POI_STATES_TO_TYPE.
     private static void blocks(Report report, ProfessionDefinition definition,
-                               RegistryEntry<PointOfInterestType> poi) {
+                               Holder<PoiType> poi) {
         List<Identifier> declared = definition.ownBlocks();
 
         if (declared.isEmpty()) {
@@ -211,7 +209,7 @@ public final class WhyCommand {
         List<String> bulk = new ArrayList<>();
 
         for (Identifier blockId : declared) {
-            Optional<Block> block = Registries.BLOCK.getOptionalValue(blockId);
+            Optional<Block> block = BuiltInRegistries.BLOCK.getOptional(blockId);
             if (block.isEmpty()) {
                 notes.add(new Note(false, blockId + "  no such block"));
                 continue;
@@ -233,7 +231,7 @@ public final class WhyCommand {
         if (leading == 0) {
             report.broken("blocks lead to the job site", "none of " + declared.size() + " block(s)",
                     "a villager finds the job through the block, so nothing can happen until one of "
-                            + "these leads to " + poi.getIdAsString() + ".");
+                            + "these leads to " + poi.getRegisteredName() + ".");
         } else {
             report.ok("blocks lead to the job site", leading + " of " + declared.size() + " block(s)");
         }
@@ -244,8 +242,8 @@ public final class WhyCommand {
     }
 
     /// @return null when every state of the block leads to this job site, otherwise who holds it
-    private static String ownerOf(Block block, RegistryEntry<PointOfInterestType> poi, boolean allowNaturalBlock) {
-        String ownId = poi.getKey().map(key -> key.getValue().toString()).orElse(null);
+    private static String ownerOf(Block block, Holder<PoiType> poi, boolean allowNaturalBlock) {
+        String ownId = poi.unwrapKey().map(key -> key.identifier().toString()).orElse(null);
         ProfessionLoader.BlockVerdict verdict = ProfessionLoader.check(block, allowNaturalBlock, ownId, Map.of());
         if (verdict.unsuitableReason().isPresent()) {
             return verdict.unsuitableReason().get();
@@ -257,16 +255,16 @@ public final class WhyCommand {
     }
 
     /// Extra facts appear below regardless of the verdict: even a broken profession gets them reported.
-    private static Report finish(ServerCommandSource source, Report report, ProfessionDefinition definition,
-                              RegistryEntry<PointOfInterestType> poi) {
+    private static Report finish(CommandSourceStack source, Report report, ProfessionDefinition definition,
+                              Holder<PoiType> poi) {
         if (report.isBroken()) {
             report.verdict(false, "Broken at: " + report.firstBreak());
         } else if (definition.isOverride()) {
             report.verdict(true, overrideVerdict(definition));
-            report.extra("job site", Text.literal(jobSiteOwner(definition.target(), poi))
-                    .formatted(Formatting.GRAY));
+            report.extra("job site", Component.literal(jobSiteOwner(definition.target(), poi))
+                    .withStyle(ChatFormatting.GRAY));
         } else {
-            // Distinct from `placed` (free blocks); names the block, what a player must go place.
+            // Names the block a player must place.
             List<String> blocks = poi == null ? List.of() : jobSiteBlocks(poi);
             report.verdict(true, blocks.isEmpty()
                     ? "Villagers can take this job wherever one of its blocks is free."
@@ -282,16 +280,16 @@ public final class WhyCommand {
         if (poi != null) {
             placed(report, source, poi);
         }
-        report.extra("trades", DataDrivenVillagersCommand.tradeStatus(definition));
+        report.extra("trades", DataDrivenVillagersCommand.tradeStatus(source.registryAccess(), definition));
         gift(report, source, definition);
         items(report, definition);
         schedule(report, definition);
         behaviour(report, definition);
 
         if (definition.displayName().isEmpty() && !definition.isOverride()) {
-            report.extra("name", Text.literal("no \"display_name\", so the villager is named by whatever "
+            report.extra("name", Component.literal("no \"display_name\", so the villager is named by whatever "
                             + "a language file says for " + PlatformInfo.villagerNameKey(definition.target()))
-                    .formatted(Formatting.GRAY));
+                    .withStyle(ChatFormatting.GRAY));
         }
 
         return report;
@@ -321,7 +319,6 @@ public final class WhyCommand {
         return definition.name() + ".json changes how " + target + " " + and(does) + ".";
     }
 
-    /// `hat` mirrors vanilla's rule: `typeHatVisible = profession == NONE || (profession == PARTIAL && type != FULL)`.
     private static void hat(Report report, ProfessionDefinition definition) {
         String does = switch (definition.hat()) {
             case NONE -> "the hat of the type texture underneath stays visible";
@@ -329,8 +326,8 @@ public final class WhyCommand {
                     + "minecraft:snow, and on no other type - never something in between";
             case FULL -> "hides the hat of the type texture underneath, whatever the type";
         };
-        report.extra("hat", Text.literal(definition.hat().name().toLowerCase(Locale.ROOT) + "  " + does)
-                .formatted(definition.hat() == HatKind.PARTIAL ? Formatting.YELLOW : Formatting.GRAY));
+        report.extra("hat", Component.literal(definition.hat().name().toLowerCase(Locale.ROOT) + "  " + does)
+                .withStyle(definition.hat() == HatKind.PARTIAL ? ChatFormatting.YELLOW : ChatFormatting.GRAY));
         if (definition.hat() == HatKind.PARTIAL) {
             report.notes(List.of(new Note(true, "a villager type from this mod never has a hat of its "
                     + "own, so on those partial acts like none")));
@@ -338,7 +335,7 @@ public final class WhyCommand {
     }
 
     /// Names the blocks as well, because the job site id is not the block (`minecraft:farmer` is a composter).
-    private static String jobSiteOwner(Identifier target, RegistryEntry<PointOfInterestType> poi) {
+    private static String jobSiteOwner(Identifier target, Holder<PoiType> poi) {
         if (poi == null) {
             return target + " has none of its own, and this file adds none";
         }
@@ -346,10 +343,10 @@ public final class WhyCommand {
     }
 
     /// Blocks from POI_STATES_TO_TYPE, the sensor's map; a block another mod claimed is not listed here.
-    private static List<String> jobSiteBlocks(RegistryEntry<PointOfInterestType> poi) {
+    private static List<String> jobSiteBlocks(Holder<PoiType> poi) {
         return PointOfInterestTypesAccessor.ddv$poiStatesToType().entrySet().stream()
                 .filter(entry -> entry.getValue().value() == poi.value())
-                .map(entry -> Registries.BLOCK.getId(entry.getKey().getBlock()).toString())
+                .map(entry -> BuiltInRegistries.BLOCK.getKey(entry.getKey().getBlock()).toString())
                 .distinct().sorted().toList();
     }
 
@@ -363,7 +360,7 @@ public final class WhyCommand {
     }
 
     /// In parentheses, for appending to a line that already says something.
-    private static String blocksOf(RegistryEntry<PointOfInterestType> poi) {
+    private static String blocksOf(Holder<PoiType> poi) {
         List<String> blocks = jobSiteBlocks(poi);
         return blocks.isEmpty() ? "" : " (" + shortList(blocks) + ")";
     }
@@ -377,31 +374,31 @@ public final class WhyCommand {
     }
 
     /// Blocks of this job site within `STATION_RADIUS` blocks of the player, with free places and who holds the rest.
-    private static void placed(Report report, ServerCommandSource source, RegistryEntry<PointOfInterestType> poi) {
-        BlockPos here = BlockPos.ofFloored(source.getPosition());
-        List<PointOfInterest> stations = source.getWorld().getPointOfInterestStorage()
-                .getInCircle(entry -> entry.value() == poi.value(), here, STATION_RADIUS,
-                        PointOfInterestStorage.OccupationStatus.ANY)
+    private static void placed(Report report, CommandSourceStack source, Holder<PoiType> poi) {
+        BlockPos here = BlockPos.containing(source.getPosition());
+        List<PoiRecord> stations = source.getLevel().getPoiManager()
+                .getInRange(entry -> entry.value() == poi.value(), here, STATION_RADIUS,
+                        PoiManager.Occupancy.ANY)
                 .toList();
         if (stations.isEmpty()) {
             // Names the block so the player knows what to place; "block of this job site" would not say.
             List<String> blocks = jobSiteBlocks(poi);
-            report.extra("placed", Text.literal("no "
+            report.extra("placed", Component.literal("no "
                             + (blocks.isEmpty() ? "block of this job site" : shortList(blocks))
                             + " within " + STATION_RADIUS + " blocks of you")
-                    .formatted(Formatting.GRAY));
+                    .withStyle(ChatFormatting.GRAY));
             return;
         }
         // Lines first: the summary's unaccounted-for note depends on what describe() counted.
-        Holders holders = Holders.around(source.getWorld(), here);
+        Holders holders = Holders.around(source.getLevel(), here);
         List<Note> notes = new ArrayList<>();
         stations.stream().limit(MAX_LISTED).forEach(station -> notes.add(new Note(station.hasSpace(),
                 station.getPos().toShortString() + "  " + holders.describe(station))));
-        long withSpace = stations.stream().filter(PointOfInterest::hasSpace).count();
-        report.extra("placed", Text.literal(stations.size() + " block(s) within " + STATION_RADIUS + " blocks of you, " + withSpace
+        long withSpace = stations.stream().filter(PoiRecord::hasSpace).count();
+        report.extra("placed", Component.literal(stations.size() + " block(s) within " + STATION_RADIUS + " blocks of you, " + withSpace
                 + " with a free place" + holders.unaccountedNote())
-                .formatted(withSpace == 0 ? Formatting.YELLOW : Formatting.GRAY));
-        report.notes(notes, Formatting.GREEN);
+                .withStyle(withSpace == 0 ? ChatFormatting.YELLOW : ChatFormatting.GRAY));
+        report.notes(notes, ChatFormatting.GREEN);
     }
 
     /// Gatherable items and secondary job sites, including the values the parser fills in for `farm`.
@@ -412,23 +409,23 @@ public final class WhyCommand {
         if (!definition.gatherable().isEmpty()) {
             List<Note> notes = new ArrayList<>();
             for (Identifier item : definition.gatherable()) {
-                boolean known = Registries.ITEM.containsId(item);
+                boolean known = BuiltInRegistries.ITEM.containsKey(item);
                 notes.add(new Note(known, item + (known ? "" : "  no such item")));
             }
-            report.extra("picks up", Text.literal(definition.gatherable().size() + " item type(s)"
+            report.extra("picks up", Component.literal(definition.gatherable().size() + " item type(s)"
                     + (definition.workBehaviour() == WorkBehaviour.FARM && definition.gatherable().equals(ProfessionParser.FARM_GATHERABLE)
-                            ? ", the farmer's, filled in for farm" : "")).formatted(Formatting.GRAY));
+                            ? ", the farmer's, filled in for farm" : "")).withStyle(ChatFormatting.GRAY));
             report.notes(notes);
         }
         if (!definition.secondarySites().isEmpty()) {
             List<Note> notes = new ArrayList<>();
             for (Identifier block : definition.secondarySites()) {
-                boolean known = Registries.BLOCK.containsId(block);
+                boolean known = BuiltInRegistries.BLOCK.containsKey(block);
                 notes.add(new Note(known, block + (known ? "" : "  no such block")));
             }
-            report.extra("also works at", Text.literal(definition.secondarySites().size() + " block type(s)"
+            report.extra("also works at", Component.literal(definition.secondarySites().size() + " block type(s)"
                     + (definition.workBehaviour() == WorkBehaviour.FARM && definition.secondarySites().equals(ProfessionParser.FARM_SECONDARY_SITES)
-                            ? ", farmland, filled in for farm" : "")).formatted(Formatting.GRAY));
+                            ? ", farmland, filled in for farm" : "")).withStyle(ChatFormatting.GRAY));
             report.notes(notes);
         }
     }
@@ -442,19 +439,19 @@ public final class WhyCommand {
         boolean works = plan.entries().stream()
                 .anyMatch(entry -> entry.activity() == ScheduleActivity.WORK);
         String what;
-        Formatting colour;
+        ChatFormatting colour;
         if (!works) {
             what = "no work in this plan, so the job site is never used";
-            colour = Formatting.YELLOW;
+            colour = ChatFormatting.YELLOW;
         } else if (plan.worksAtNight()) {
             what = "works while it is dark";
-            colour = Formatting.GRAY;
+            colour = ChatFormatting.GRAY;
         } else {
             what = "works by day, as vanilla does";
-            colour = Formatting.GRAY;
+            colour = ChatFormatting.GRAY;
         }
 
-        report.extra("schedule", Text.literal(plan.name() + "  " + what).formatted(colour));
+        report.extra("schedule", Component.literal(plan.name() + "  " + what).withStyle(colour));
         report.notes(plan.entries().stream()
                 .map(entry -> new Note(true, entry.time() + "  " + entry.activity().lower()))
                 .toList());
@@ -463,7 +460,7 @@ public final class WhyCommand {
     /// Work behaviour, fears, attack, health, villages: each only when the file sets it, with what it depends on.
     private static void behaviour(Report report, ProfessionDefinition definition) {
         if (definition.workBehaviour() == WorkBehaviour.FARM) {
-            boolean farmland = definition.secondarySites().contains(Identifier.ofVanilla("farmland"));
+            boolean farmland = definition.secondarySites().contains(Identifier.withDefaultNamespace("farmland"));
             boolean seeds = definition.gatherable().stream().anyMatch(item -> item.getPath().endsWith("seeds"));
             List<String> missing = new ArrayList<>();
             if (!farmland) {
@@ -472,71 +469,71 @@ public final class WhyCommand {
             if (!seeds) {
                 missing.add("gatherable_items has no seeds, so there is nothing to plant");
             }
-            report.extra("work", Text.literal("farm  harvests and plants like the farmer"
+            report.extra("work", Component.literal("farm  harvests and plants like the farmer"
                             + (missing.isEmpty() ? ", farmland within 8 blocks of the station needed"
                             : "  BUT " + String.join("; ", missing)))
-                    .formatted(missing.isEmpty() ? Formatting.GRAY : Formatting.YELLOW));
+                    .withStyle(missing.isEmpty() ? ChatFormatting.GRAY : ChatFormatting.YELLOW));
         }
         if (definition.fears().isSet()) {
             List<Note> notes = new ArrayList<>();
             for (EntityRange fear : definition.fears().entries()) {
-                boolean known = Registries.ENTITY_TYPE.containsId(fear.entity());
+                boolean known = BuiltInRegistries.ENTITY_TYPE.containsKey(fear.entity());
                 notes.add(new Note(known, fear.describe() + (known ? "" : "  no such entity type")));
             }
-            report.extra("flees from", Text.literal(definition.fears().describe())
-                    .formatted(definition.fears().replacesVanilla() && definition.fears().entries().isEmpty()
-                            ? Formatting.YELLOW : Formatting.GRAY));
+            report.extra("flees from", Component.literal(definition.fears().describe())
+                    .withStyle(definition.fears().replacesVanilla() && definition.fears().entries().isEmpty()
+                            ? ChatFormatting.YELLOW : ChatFormatting.GRAY));
             report.notes(notes);
         }
         definition.attack().ifPresent(attack -> {
             List<Note> notes = new ArrayList<>();
             for (EntityRange target : attack.targets()) {
-                boolean known = Registries.ENTITY_TYPE.containsId(target.entity());
+                boolean known = BuiltInRegistries.ENTITY_TYPE.containsKey(target.entity());
                 boolean alsoFeared = definition.fears().of(target.entity()).isPresent();
                 notes.add(new Note(known, target.describe() + (known ? "" : "  no such entity type")
                         + (alsoFeared ? "  also in flees_from, which loses: a target is never feared" : "")));
             }
             double health = definition.health().orElse(ProfessionDefinition.VANILLA_HEALTH);
-            report.extra("attacks", Text.literal(attack.describe() + "  with " + health + " health and no armour"
+            report.extra("attacks", Component.literal(attack.describe() + "  with " + health + " health and no armour"
                     + (definition.health().isEmpty() ? ", so two zombies win; \"health\" raises that" : ""))
-                    .formatted(Formatting.GRAY));
+                    .withStyle(ChatFormatting.GRAY));
             report.notes(notes);
         });
-        definition.health().ifPresent(health -> report.extra("health", Text.literal(health + " instead of "
-                + ProfessionDefinition.VANILLA_HEALTH + ", set whenever the brain is built").formatted(Formatting.GRAY)));
+        definition.health().ifPresent(health -> report.extra("health", Component.literal(health + " instead of "
+                + ProfessionDefinition.VANILLA_HEALTH + ", set whenever the brain is built").withStyle(ChatFormatting.GRAY)));
         if (!definition.villages().isEmpty()) {
             List<Note> notes = new ArrayList<>();
             for (Identifier village : definition.villages()) {
-                boolean known = Registries.VILLAGER_TYPE.containsId(village);
+                boolean known = BuiltInRegistries.VILLAGER_TYPE.containsKey(village);
                 notes.add(new Note(known, village + (known ? "" : "  no such villager type")));
             }
-            report.extra("villages", Text.literal("only villagers of these types take the job; others "
-                    + "walk up to the block and turn away").formatted(Formatting.GRAY));
+            report.extra("villages", Component.literal("only villagers of these types take the job; others "
+                    + "walk up to the block and turn away").withStyle(ChatFormatting.GRAY));
             report.notes(notes);
         }
     }
 
-    private static void gift(Report report, ServerCommandSource source, ProfessionDefinition definition) {
+    private static void gift(Report report, CommandSourceStack source, ProfessionDefinition definition) {
         if (definition.gift().isEmpty()) {
             return;
         }
 
         Identifier id = definition.gift().get();
-        LootTable table = source.getServer().getReloadableRegistries()
-                .getLootTable(RegistryKey.of(RegistryKeys.LOOT_TABLE, id));
+        LootTable table = source.getServer().reloadableRegistries()
+                .getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
         // A missing loot table resolves to LootTable.EMPTY, never to an error.
         boolean usable = table != LootTable.EMPTY;
-        report.extra("gift", Text.literal(id + (usable ? "" : "  no such loot table, or it is empty"))
-                .formatted(usable ? Formatting.GRAY : Formatting.RED));
+        report.extra("gift", Component.literal(id + (usable ? "" : "  no such loot table, or it is empty"))
+                .withStyle(usable ? ChatFormatting.GRAY : ChatFormatting.RED));
     }
 
     /// Chain: type registered, named biomes (startup), tagged biomes (tag bind); reads BIOME_TO_TYPE live.
-    static Report typeReport(ServerCommandSource source, TypeDefinition definition) {
+    static Report typeReport(CommandSourceStack source, TypeDefinition definition) {
         Report report = new Report();
         report.header(definition.id(), "villager type, from " + definition.name() + ".json");
         report.ok("file loaded", definition.name() + ".json");
 
-        if (Registries.VILLAGER_TYPE.getOptionalValue(definition.id()).isEmpty()) {
+        if (BuiltInRegistries.VILLAGER_TYPE.getOptional(definition.id()).isEmpty()) {
             report.broken("type registered", definition.id() + " is not in the registry",
                     "registration failed after the file was read, /ddv errors has the reason.");
             report.skipped("named biomes claimed", "");
@@ -546,8 +543,8 @@ public final class WhyCommand {
         }
         report.ok("type registered", definition.id().toString());
 
-        RegistryKey<VillagerType> key = RegistryKey.of(RegistryKeys.VILLAGER_TYPE, definition.id());
-        Registry<Biome> biomes = source.getServer().getRegistryManager().getOrThrow(RegistryKeys.BIOME);
+        ResourceKey<VillagerType> key = ResourceKey.create(Registries.VILLAGER_TYPE, definition.id());
+        Registry<Biome> biomes = source.getServer().registryAccess().lookupOrThrow(Registries.BIOME);
         namedBiomes(report, definition, key, biomes);
         biomeTags(report, definition, key, biomes);
 
@@ -564,7 +561,7 @@ public final class WhyCommand {
         return report;
     }
 
-    private static void namedBiomes(Report report, TypeDefinition definition, RegistryKey<VillagerType> key,
+    private static void namedBiomes(Report report, TypeDefinition definition, ResourceKey<VillagerType> key,
                                     Registry<Biome> biomes) {
         if (definition.biomes().isEmpty()) {
             report.skipped("named biomes claimed", "this file names no biome outright");
@@ -575,20 +572,20 @@ public final class WhyCommand {
         int claimed = 0;
 
         for (Identifier biome : definition.biomes()) {
-            if (!biomes.containsId(biome)) {
+            if (!biomes.containsKey(biome)) {
                 // An unknown biome is never rejected; its map entry is simply never looked up.
                 notes.add(new Note(false, biome + "  no such biome in this world"));
                 continue;
             }
 
-            RegistryKey<VillagerType> holder =
-                    VillagerTypeAccessor.ddv$biomeToType().get(RegistryKey.of(RegistryKeys.BIOME, biome));
+            ResourceKey<VillagerType> holder =
+                    VillagerTypeAccessor.ddv$biomeToType().get(ResourceKey.create(Registries.BIOME, biome));
             if (key.equals(holder)) {
                 claimed++;
                 notes.add(new Note(true, biome + "  held"));
             } else {
                 notes.add(new Note(false, biome + "  held by "
-                        + (holder == null ? "nothing" : holder.getValue())));
+                        + (holder == null ? "nothing" : holder.identifier())));
             }
         }
 
@@ -603,7 +600,7 @@ public final class WhyCommand {
     }
 
     /// A tag claims only free biomes; a member still free means its hook did not run (others holding it is normal).
-    private static void biomeTags(Report report, TypeDefinition definition, RegistryKey<VillagerType> key,
+    private static void biomeTags(Report report, TypeDefinition definition, ResourceKey<VillagerType> key,
                                   Registry<Biome> biomes) {
         if (definition.biomeTags().isEmpty()) {
             report.skipped("biome tags claimed", "this file names no tag");
@@ -614,8 +611,8 @@ public final class WhyCommand {
         boolean unresolved = false;
 
         for (Identifier tagId : definition.biomeTags()) {
-            Optional<RegistryEntryList.Named<Biome>> tag =
-                    biomes.getOptional(TagKey.of(RegistryKeys.BIOME, tagId));
+            Optional<HolderSet.Named<Biome>> tag =
+                    biomes.get(TagKey.create(Registries.BIOME, tagId));
             if (tag.isEmpty()) {
                 notes.add(new Note(false, "#" + tagId + "  no such biome tag"));
                 unresolved = true;
@@ -625,13 +622,13 @@ public final class WhyCommand {
             int members = 0;
             int held = 0;
             int free = 0;
-            for (RegistryEntry<Biome> entry : tag.get()) {
+            for (Holder<Biome> entry : tag.get()) {
                 members++;
-                Optional<RegistryKey<Biome>> biome = entry.getKey();
+                Optional<ResourceKey<Biome>> biome = entry.unwrapKey();
                 if (biome.isEmpty()) {
                     continue;
                 }
-                RegistryKey<VillagerType> holder = VillagerTypeAccessor.ddv$biomeToType().get(biome.get());
+                ResourceKey<VillagerType> holder = VillagerTypeAccessor.ddv$biomeToType().get(biome.get());
                 if (key.equals(holder)) {
                     held++;
                 } else if (holder == null) {
@@ -656,7 +653,7 @@ public final class WhyCommand {
     }
 
     /// Chain: template readable, has a jigsaw block, is in the pools; without one, a piece is silently never placed.
-    static Report structureReport(ServerCommandSource source, StructureDefinition definition) {
+    static Report structureReport(CommandSourceStack source, StructureDefinition definition) {
         Report report = new Report();
         report.header(definition.id(), "structure, from " + definition.name() + ".json");
         report.ok("file loaded", definition.name() + ".json");
@@ -666,7 +663,7 @@ public final class WhyCommand {
                 ? "plot around " + definition.workstation().get()
                 : definition.file().get();
         Optional<StructureTemplate> template =
-                source.getServer().getStructureTemplateManager().getTemplate(definition.firstTemplateId());
+                source.getServer().getStructureManager().get(definition.firstTemplateId());
         if (template.isEmpty()) {
             report.broken("nbt is readable", building + " did not load",
                     "the file is there but could not be read as a structure. It has to be one saved by "
@@ -681,7 +678,7 @@ public final class WhyCommand {
         report.ok("nbt is readable",
                 building + ", " + size.getX() + "x" + size.getY() + "x" + size.getZ());
 
-        int jigsaws = template.get().getJigsawInfos(BlockPos.ORIGIN, BlockRotation.NONE).size();
+        int jigsaws = template.get().getJigsaws(BlockPos.ZERO, Rotation.NONE).size();
         if (jigsaws == 0) {
             report.broken("has a jigsaw block", "none in the structure",
                     "a village piece connects through a jigsaw block, and without one the generator "
@@ -699,12 +696,12 @@ public final class WhyCommand {
             report.verdict(true, "This building can turn up in a village the game generates.");
         }
 
-        report.extra("weight", Text.literal(String.valueOf(definition.weight())).formatted(Formatting.GRAY));
+        report.extra("weight", Component.literal(String.valueOf(definition.weight())).withStyle(ChatFormatting.GRAY));
         villages(report, definition);
-        report.extra("ground", Text.literal(definition.ground().name().toLowerCase(Locale.ROOT))
-                .formatted(Formatting.GRAY));
+        report.extra("ground", Component.literal(definition.ground().name().toLowerCase(Locale.ROOT))
+                .withStyle(ChatFormatting.GRAY));
         definition.processors().ifPresent(id ->
-                report.extra("processors", Text.literal(id.toString()).formatted(Formatting.GRAY)));
+                report.extra("processors", Component.literal(id.toString()).withStyle(ChatFormatting.GRAY)));
         return report;
     }
 
@@ -716,26 +713,26 @@ public final class WhyCommand {
         }
         String list = String.join(", ", definition.villages());
         if (definition.generated()) {
-            report.extra("villages", Text.literal(list + "  drawn in each village's own material")
-                    .formatted(Formatting.GRAY));
+            report.extra("villages", Component.literal(list + "  drawn in each village's own material")
+                    .withStyle(ChatFormatting.GRAY));
         } else if (definition.villages().containsAll(StructureParser.ALL_VILLAGES)) {
-            report.extra("villages", Text.literal("all five, in the material this nbt was saved in: a "
+            report.extra("villages", Component.literal("all five, in the material this nbt was saved in: a "
                             + "saved building is not redrawn per village, so name \"villages\" to keep it "
-                            + "where it fits").formatted(Formatting.YELLOW));
+                            + "where it fits").withStyle(ChatFormatting.YELLOW));
         } else {
-            report.extra("villages", Text.literal(list).formatted(Formatting.GRAY));
+            report.extra("villages", Component.literal(list).withStyle(ChatFormatting.GRAY));
         }
     }
 
     /// Reads the world's live pools; they are rebuilt per world.
-    private static void pools(Report report, ServerCommandSource source, StructureDefinition definition) {
-        Registry<StructurePool> registry =
-                source.getServer().getRegistryManager().getOrThrow(RegistryKeys.TEMPLATE_POOL);
+    private static void pools(Report report, CommandSourceStack source, StructureDefinition definition) {
+        Registry<StructureTemplatePool> registry =
+                source.getServer().registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL);
 
         List<Note> notes = new ArrayList<>();
         int found = 0;
         for (Identifier poolId : definition.targetPools()) {
-            Optional<StructurePool> pool = registry.getOptionalValue(poolId);
+            Optional<StructureTemplatePool> pool = registry.getOptional(poolId);
             if (pool.isEmpty()) {
                 notes.add(new Note(false, poolId + "  no such pool in this world"));
                 continue;
@@ -745,7 +742,7 @@ public final class WhyCommand {
                 notes.add(new Note(false, poolId + "  not in it"));
             } else {
                 found++;
-                notes.add(new Note(true, poolId + "  " + copies + " of " + pool.get().getElementCount() + " draw(s)"));
+                notes.add(new Note(true, poolId + "  " + copies + " of " + pool.get().size() + " draw(s)"));
             }
         }
 
@@ -760,14 +757,14 @@ public final class WhyCommand {
     }
 
     /// Draws of this pool that land on the template: vanilla holds one element per point of weight.
-    private static int countIn(StructurePool pool, Identifier id) {
+    private static int countIn(StructureTemplatePool pool, Identifier id) {
         int copies = 0;
         for (StructurePoolElement element : ((StructurePoolAccessor) pool).ddv$elements()) {
             if (!(element instanceof SinglePoolElement single)) {
                 continue;
             }
             try {
-                if (id.equals(single.getIdOrThrow())) {
+                if (id.equals(single.getTemplateLocation())) {
                     copies++;
                 }
             } catch (RuntimeException e) {
@@ -781,44 +778,44 @@ public final class WhyCommand {
     private static void texture(Report report, Optional<Identifier> identifier, Optional<String> file,
                                 Path folder, boolean optional) {
         if (identifier.isPresent()) {
-            report.extra("texture", Text.literal(identifier.get() + "  from a resource pack")
-                    .formatted(Formatting.GRAY));
+            report.extra("texture", Component.literal(identifier.get() + "  from a resource pack")
+                    .withStyle(ChatFormatting.GRAY));
             return;
         }
         if (file.isEmpty()) {
-            report.extra("texture", Text.literal(optional
+            report.extra("texture", Component.literal(optional
                             ? "none, the overridden profession keeps its own"
                             : "none, villagers render with the missing texture")
-                    .formatted(optional ? Formatting.GRAY : Formatting.RED));
+                    .withStyle(optional ? ChatFormatting.GRAY : ChatFormatting.RED));
             return;
         }
 
         // Resolved through ConfigFiles so this never answers "is there a file at" for a path outside the folder.
         Optional<Path> png = ConfigFiles.resolveInside(folder, file.get()).filter(Files::isRegularFile);
         if (png.isEmpty()) {
-            report.extra("texture", Text.literal(file.get() + "  NOT in " + ConfigFiles.relative(folder))
-                    .formatted(Formatting.RED));
+            report.extra("texture", Component.literal(file.get() + "  NOT in " + ConfigFiles.relative(folder))
+                    .withStyle(ChatFormatting.RED));
             return;
         }
 
         // Both verdicts LookSync reaches, in order, shown here since an author cannot see the server log.
         Optional<String> refused = headerRejection(png.get());
         if (refused.isPresent()) {
-            report.extra("texture", Text.literal(file.get() + "  " + refused.get()
-                    + ", so no client draws it").formatted(Formatting.RED));
+            report.extra("texture", Component.literal(file.get() + "  " + refused.get()
+                    + ", so no client draws it").withStyle(ChatFormatting.RED));
             return;
         }
 
         // Not fatal: the image is fine, only too big to ship, so a player who installed the pack still sees it.
         OptionalLong tooLarge = oversize(png.get());
         if (tooLarge.isPresent()) {
-            report.extra("texture", Text.literal(file.get() + "  " + tooLarge.getAsLong()
+            report.extra("texture", Component.literal(file.get() + "  " + tooLarge.getAsLong()
                     + " bytes, above the " + LookSync.MAX_PNG_BYTES + " the server sends, so only players "
-                    + "with their own copy see it").formatted(Formatting.YELLOW));
+                    + "with their own copy see it").withStyle(ChatFormatting.YELLOW));
             return;
         }
 
-        report.extra("texture", Text.literal(file.get() + "  next to the json").formatted(Formatting.GRAY));
+        report.extra("texture", Component.literal(file.get() + "  next to the json").withStyle(ChatFormatting.GRAY));
     }
 
     /// @return why no client will decode this image, empty when it is fine or cannot be read here
@@ -843,7 +840,7 @@ public final class WhyCommand {
     }
 
     /// Not loaded: reports the rejection reason if a file of that name was rejected.
-    private static int unknown(ServerCommandSource source, Identifier asked) {
+    private static int unknown(CommandSourceStack source, Identifier asked) {
         String file = asked.getPath() + ".json";
 
         Optional<String> profession = ProfessionRegistry.errors().stream()
@@ -870,12 +867,12 @@ public final class WhyCommand {
             return rejected(source, asked, "structure file, rejected", structure.get());
         }
 
-        source.sendError(Text.literal("Nothing called " + asked + " is loaded. /ddv list shows what is, "
+        source.sendFailure(Component.literal("Nothing called " + asked + " is loaded. /ddv list shows what is, "
                 + "/ddv errors which files were rejected."));
         return 0;
     }
 
-    private static int rejected(ServerCommandSource source, Identifier asked, String kind, String reason) {
+    private static int rejected(CommandSourceStack source, Identifier asked, String kind, String reason) {
         Report report = new Report();
         report.header(asked, kind);
         report.broken("file loaded", reason,

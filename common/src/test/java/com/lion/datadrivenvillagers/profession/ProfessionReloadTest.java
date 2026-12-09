@@ -2,16 +2,17 @@ package com.lion.datadrivenvillagers.profession;
 
 import com.google.gson.JsonParser;
 import com.lion.datadrivenvillagers.LoadError;
-import net.minecraft.util.Identifier;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.resources.Identifier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
 
 class ProfessionReloadTest {
 
@@ -67,7 +68,7 @@ class ProfessionReloadTest {
                 new LoadError("zz_test_farmer_night.json", "broken"));
 
         Map<Identifier, ProfessionDefinition> kept = ProfessionLoader.keptDespiteRejection(previousOf(farmer), errors);
-        assertTrue(kept.containsKey(Identifier.of("minecraft", "farmer")));
+        assertTrue(kept.containsKey(Identifier.fromNamespaceAndPath("minecraft", "farmer")));
     }
 
     @Test
@@ -109,14 +110,14 @@ class ProfessionReloadTest {
 
     @Test
     void isNaturalBlockMatchesTheFixedList() {
-        assertTrue(ProfessionLoader.isNaturalBlock(Identifier.ofVanilla("stone")));
-        assertFalse(ProfessionLoader.isNaturalBlock(Identifier.ofVanilla("crafting_table")));
+        assertTrue(ProfessionLoader.isNaturalBlock(Identifier.withDefaultNamespace("stone")));
+        assertFalse(ProfessionLoader.isNaturalBlock(Identifier.withDefaultNamespace("crafting_table")));
     }
 
     @Test
     void isStructureBulkBlockMatchesTheFixedList() {
-        assertTrue(ProfessionLoader.isStructureBulkBlock(Identifier.ofVanilla("cobblestone")));
-        assertTrue(ProfessionLoader.isStructureBulkBlock(Identifier.ofVanilla("stone_bricks")));
-        assertFalse(ProfessionLoader.isStructureBulkBlock(Identifier.ofVanilla("crafting_table")));
+        assertTrue(ProfessionLoader.isStructureBulkBlock(Identifier.withDefaultNamespace("cobblestone")));
+        assertTrue(ProfessionLoader.isStructureBulkBlock(Identifier.withDefaultNamespace("stone_bricks")));
+        assertFalse(ProfessionLoader.isStructureBulkBlock(Identifier.withDefaultNamespace("crafting_table")));
     }
 }

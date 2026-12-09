@@ -12,7 +12,6 @@ import com.lion.datadrivenvillagers.network.EditorSavePayload;
 import com.lion.datadrivenvillagers.network.EditorTradesPayload;
 import com.lion.datadrivenvillagers.network.LookSync;
 import com.lion.datadrivenvillagers.platform.Network;
-import com.lion.datadrivenvillagers.platform.PlatformInfo;
 import com.lion.datadrivenvillagers.profession.ProfessionDefinition;
 import com.lion.datadrivenvillagers.profession.ProfessionLoader;
 import com.lion.datadrivenvillagers.profession.ProfessionParser;
@@ -26,22 +25,19 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-
-import net.minecraft.command.CommandSource;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.WorldSavePath;
-import net.minecraft.village.TradeOffers;
-import net.minecraft.village.VillagerProfession;
-
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.level.storage.LevelResource;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -79,17 +75,17 @@ public final class EditCommand {
             """;
 
     /// The files in the folder, not the professions that loaded.
-    private static final SuggestionProvider<ServerCommandSource> FILES =
-            (context, builder) -> CommandSource.suggestMatching(names(), builder);
+    private static final SuggestionProvider<CommandSourceStack> FILES =
+            (context, builder) -> SharedSuggestionProvider.suggest(names(), builder);
 
     private EditCommand() {
     }
 
-    public static LiteralArgumentBuilder<ServerCommandSource> node() {
-        return CommandManager.literal("edit")
+    public static LiteralArgumentBuilder<CommandSourceStack> node() {
+        return Commands.literal("edit")
                 .requires(WriteAccess::allowed)
                 .executes(context -> open(context, ""))
-                .then(CommandManager.argument("profession", StringArgumentType.word())
+                .then(Commands.argument("profession", StringArgumentType.word())
                         .suggests(FILES)
                         .executes(context -> open(context, StringArgumentType.getString(context, "profession"))));
     }
@@ -108,7 +104,7 @@ public final class EditCommand {
     }
 
     /// An unknown name is not an error here: editing a profession with no file yet is how a new one starts.
-    private static int open(CommandContext<ServerCommandSource> context, String typed) {
+    private static int open(CommandContext<CommandSourceStack> context, String typed) {
         try {
             return openFile(context, typed);
         } catch (RuntimeException | Error e) {
@@ -118,11 +114,11 @@ public final class EditCommand {
         }
     }
 
-    private static int openFile(CommandContext<ServerCommandSource> context, String typed) {
-        ServerCommandSource source = context.getSource();
-        ServerPlayerEntity player = source.getPlayer();
+    private static int openFile(CommandContext<CommandSourceStack> context, String typed) {
+        CommandSourceStack source = context.getSource();
+        ServerPlayer player = source.getPlayer();
         if (player == null) {
-            source.sendError(Text.literal("The editor is a screen, so it needs a player to open it on. "
+            source.sendFailure(Component.literal("The editor is a screen, so it needs a player to open it on. "
                     + "From a console, edit the file in " + ConfigFiles.relative(ProfessionLoader.directory())
                     + " instead."));
             return 0;
@@ -130,7 +126,7 @@ public final class EditCommand {
 
         String name = typed.toLowerCase(Locale.ROOT);
         if (!name.isEmpty() && (!FILE_NAME.matcher(name).matches() || ConfigFiles.isWindowsDeviceName(name))) {
-            source.sendError(Text.literal("That cannot be a file name. Lower case letters, digits, "
+            source.sendFailure(Component.literal("That cannot be a file name. Lower case letters, digits, "
                     + "underscore and dash only."));
             return 0;
         }
@@ -142,14 +138,14 @@ public final class EditCommand {
                 json = Files.readString(existing.get(), StandardCharsets.UTF_8);
             } catch (IOException e) {
                 DataDrivenVillagers.LOGGER.error("Could not read {}", existing.get(), e);
-                source.sendError(Text.literal("Could not read " + existing.get().getFileName()
+                source.sendFailure(Component.literal("Could not read " + existing.get().getFileName()
                         + " - see the server log."));
                 return 0;
             }
         }
 
         if (json.length() > EditorOpenPayload.MAX_JSON) {
-            source.sendError(Text.literal(name + EXTENSION + " is too long for the editor ("
+            source.sendFailure(Component.literal(name + EXTENSION + " is too long for the editor ("
                     + json.length() + " characters, " + EditorOpenPayload.MAX_JSON
                     + " max). Edit it in a text editor instead."));
             return 0;
@@ -184,7 +180,7 @@ public final class EditCommand {
     }
 
     /// Parses before writing, so a file the loader would reject never replaces a working profession on disk.
-    public static void save(ServerPlayerEntity player, EditorSavePayload payload) {
+    public static void save(ServerPlayer player, EditorSavePayload payload) {
         if (!WriteAccess.allowed(player)) {
             reply(player, false, List.of(EditorResultPayload.bad(
                     "You are not allowed to edit professions on this server.")));
@@ -236,7 +232,7 @@ public final class EditCommand {
             return;
         }
 
-        // The parser skips blocks; the loader must reject before the write, or a bad file fails at start.
+        // The parser skips blocks. Reject here, before the write.
         Optional<String> blocks = ProfessionLoader.workstationRejection(definition);
         if (blocks.isPresent()) {
             reply(player, false, List.of(EditorResultPayload.bad(blocks.get()),
@@ -257,35 +253,32 @@ public final class EditCommand {
         }
         accepted(LAST_SAVE, player);
 
-        List<Note> notes = reload(player.getServer(), name, file.getFileName().toString(), existed);
-        tradeCount(definition, notes);
+        List<Note> notes = reload(player.level().getServer(), name, file.getFileName().toString(), existed);
+        tradeCount(player.level().registryAccess(), definition, notes);
         // Success is judged by the reload, not by the write: a save the reload rejects did not go well.
         reply(player, notes.stream().noneMatch(note -> note.level() == EditorResultPayload.Level.BAD), notes);
     }
 
     /// The same truth `/ddv list` prints, put where the author already is.
-    private static void tradeCount(ProfessionDefinition definition, List<Note> notes) {
-        int total = knownTrades(definition);
+    private static void tradeCount(RegistryAccess registries, ProfessionDefinition definition, List<Note> notes) {
+        int total = knownTrades(registries, definition);
         notes.add(total == 0
                 ? EditorResultPayload.warn("No trades - the Trades button (Work page) starts a file.")
                 : EditorResultPayload.ok("The game holds " + total + " trade(s) for "
                         + definition.target() + "."));
     }
 
-    private static int knownTrades(ProfessionDefinition definition) {
-        RegistryKey<VillagerProfession> key =
-                RegistryKey.of(RegistryKeys.VILLAGER_PROFESSION, definition.target());
-        Int2ObjectMap<TradeOffers.Factory[]> trades = TradeOffers.PROFESSION_TO_LEVELED_TRADE.get(key);
-        return trades == null ? 0 : trades.values().stream().mapToInt(factories -> factories.length).sum();
+    private static int knownTrades(RegistryAccess registries, ProfessionDefinition definition) {
+        ResourceKey<VillagerProfession> key =
+                ResourceKey.create(Registries.VILLAGER_PROFESSION, definition.target());
+        return TradeCounts.total(registries, key);
     }
 
     /// The world datapack the trades button writes into; one pack shared by every profession, not one per use.
     private static final String TRADES_PACK = "ddv_trades";
 
-    private static final String VTP_MOD_ID = "villagertradingplus";
-
     /// Writes the VillagerTradingPlus starting file for this profession into the world's own datapacks.
-    public static void trades(ServerPlayerEntity player, EditorTradesPayload payload) {
+    public static void trades(ServerPlayer player, EditorTradesPayload payload) {
         if (!WriteAccess.allowed(player)) {
             reply(player, false, List.of(EditorResultPayload.bad(
                     "You are not allowed to edit professions on this server.")));
@@ -330,8 +323,8 @@ public final class EditCommand {
             return;
         }
 
-        MinecraftServer server = player.getServer();
-        Path datapacks = server.getSavePath(WorldSavePath.DATAPACKS).toAbsolutePath().normalize();
+        MinecraftServer server = player.level().getServer();
+        Path datapacks = server.getWorldPath(LevelResource.DATAPACK_DIR).toAbsolutePath().normalize();
         Scaffold.Piece piece = Scaffold.tradesPiece(definition);
         // Same real-path check as a definition's own files, so a symlinked ddv_trades cannot leave datapacks/.
         Optional<Path> safePack = ConfigFiles.resolveInside(datapacks, TRADES_PACK);
@@ -353,7 +346,7 @@ public final class EditCommand {
             List<Note> notes = new ArrayList<>();
             notes.add(EditorResultPayload.warn("A trades file for " + name + " is already in datapacks/"
                     + TRADES_PACK + " - nothing overwritten."));
-            tradesNotes(definition, notes);
+            tradesNotes(player.level().registryAccess(), definition, notes);
             reply(player, true, notes);
             return;
         }
@@ -383,19 +376,17 @@ public final class EditCommand {
         notes.add(EditorResultPayload.ok("Wrote " + name + ".json into this world's datapacks/"
                 + TRADES_PACK + "."));
         notes.add(EditorResultPayload.warn("Now type /reload in the chat."));
-        tradesNotes(definition, notes);
+        tradesNotes(player.level().registryAccess(), definition, notes);
         reply(player, true, notes);
     }
 
-    private static void tradesNotes(ProfessionDefinition definition, List<Note> notes) {
-        if (!PlatformInfo.isLoaded(VTP_MOD_ID)) {
-            notes.add(EditorResultPayload.warn(
-                    "VillagersTradingPlus is not installed - nothing reads this file yet."));
-        }
-        int total = knownTrades(definition);
+    private static void tradesNotes(RegistryAccess registries, ProfessionDefinition definition, List<Note> notes) {
+        int total = knownTrades(registries, definition);
         if (total > 0) {
             notes.add(EditorResultPayload.warn("The game already knows " + total + " trade(s) for "
-                    + definition.target() + "; this file replaces them when read."));
+                    + definition.target() + (definition.target().getNamespace().equals("minecraft")
+                    ? "; this file replaces them when read."
+                    : "; this file adds to them.")));
         }
     }
 
@@ -440,25 +431,24 @@ public final class EditCommand {
     }
 
     /// True when this player's last accepted request of this kind was too recent; also drops stale entries.
-    private static boolean throttled(Map<UUID, Long> lastAccepted, ServerPlayerEntity player) {
+    private static boolean throttled(Map<UUID, Long> lastAccepted, ServerPlayer player) {
         long now = System.currentTimeMillis();
         lastAccepted.entrySet().removeIf(entry -> now - entry.getValue() >= SAVE_COOLDOWN_MILLIS);
-        Long last = lastAccepted.get(player.getUuid());
+        Long last = lastAccepted.get(player.getUUID());
         return last != null && now - last < SAVE_COOLDOWN_MILLIS;
     }
 
-    /// Marks now as the last accepted request of this kind; only once the payload was written to disk.
-    private static void accepted(Map<UUID, Long> lastAccepted, ServerPlayerEntity player) {
-        lastAccepted.put(player.getUuid(), System.currentTimeMillis());
+    private static void accepted(Map<UUID, Long> lastAccepted, ServerPlayer player) {
+        lastAccepted.put(player.getUUID(), System.currentTimeMillis());
     }
 
-    private static void reply(ServerPlayerEntity player, boolean ok, List<Note> notes) {
+    private static void reply(ServerPlayer player, boolean ok, List<Note> notes) {
         Network.send(player, new EditorResultPayload(ok, notes));
         if (!ok) {
             // Also sent to chat so the reason survives closing the screen; the first red line, not the first line.
             Note reason = notes.stream().filter(note -> note.level() == EditorResultPayload.Level.BAD)
                     .findFirst().orElse(notes.get(0));
-            player.sendMessage(Text.literal(reason.text()).formatted(Formatting.RED), false);
+            player.sendSystemMessage(Component.literal(reason.text()).withStyle(ChatFormatting.RED));
         }
     }
 }

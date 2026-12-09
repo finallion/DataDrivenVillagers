@@ -10,15 +10,13 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-
-import net.minecraft.command.CommandSource;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-
+import net.minecraft.network.chat.Component;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,28 +31,28 @@ public final class ScaffoldCommand {
     private static final String README = "README.txt";
     private static final String STRUCTURES = "config/" + DataDrivenVillagers.MOD_ID + "/structures/";
 
-    private static final SuggestionProvider<ServerCommandSource> LOADED =
-            (context, builder) -> CommandSource.suggestMatching(
+    private static final SuggestionProvider<CommandSourceStack> LOADED =
+            (context, builder) -> SharedSuggestionProvider.suggest(
                     ProfessionRegistry.ordered().stream().map(ProfessionDefinition::name).toList(), builder);
 
     private ScaffoldCommand() {
     }
 
-    public static LiteralArgumentBuilder<ServerCommandSource> node() {
-        return CommandManager.literal("scaffold")
+    public static LiteralArgumentBuilder<CommandSourceStack> node() {
+        return Commands.literal("scaffold")
                 .requires(WriteAccess::allowed)
-                .then(CommandManager.argument("profession", StringArgumentType.word())
+                .then(Commands.argument("profession", StringArgumentType.word())
                         .suggests(LOADED)
                         .executes(Framed.framed(ScaffoldCommand::scaffold)));
     }
 
-    private static int scaffold(CommandContext<ServerCommandSource> context) {
-        ServerCommandSource source = context.getSource();
+    private static int scaffold(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
         String name = StringArgumentType.getString(context, "profession");
 
         Optional<ProfessionDefinition> found = find(name);
         if (found.isEmpty()) {
-            source.sendError(Text.literal("No profession called \"" + name + "\" is loaded. /ddv list "
+            source.sendFailure(Component.literal("No profession called \"" + name + "\" is loaded. /ddv list "
                     + "shows what is, /ddv errors which files were rejected."));
             return 0;
         }
@@ -62,7 +60,7 @@ public final class ScaffoldCommand {
 
         Optional<Path> resolved = Scaffold.folderFor(definition);
         if (resolved.isEmpty()) {
-            source.sendError(Text.literal("\"" + definition.name() + "\" is not a name /ddv scaffold "
+            source.sendFailure(Component.literal("\"" + definition.name() + "\" is not a name /ddv scaffold "
                     + "can use for a folder."));
             return 0;
         }
@@ -71,14 +69,14 @@ public final class ScaffoldCommand {
         try {
             pieces = Scaffold.pieces(definition);
         } catch (DefinitionParseException e) {
-            source.sendError(Text.literal(e.getMessage()));
+            source.sendFailure(Component.literal(e.getMessage()));
             return 0;
         }
         try {
             Files.createDirectories(folder);
         } catch (IOException e) {
             DataDrivenVillagers.LOGGER.error("Could not create {}", folder, e);
-            source.sendError(Text.literal("Could not create " + ConfigFiles.relative(folder)
+            source.sendFailure(Component.literal("Could not create " + ConfigFiles.relative(folder)
                     + " - see the server log."));
             return 0;
         }
@@ -87,18 +85,18 @@ public final class ScaffoldCommand {
         for (Scaffold.Piece piece : pieces) {
             Path target = folder.resolve(piece.file());
             if (Files.exists(target)) {
-                source.sendFeedback(() -> Text.literal("kept  ").formatted(Formatting.DARK_GRAY)
-                        .append(Text.literal(piece.file()).formatted(Formatting.WHITE))
-                        .append(Text.literal("  yours, left alone").formatted(Formatting.GRAY)), false);
+                source.sendSuccess(() -> Component.literal("kept  ").withStyle(ChatFormatting.DARK_GRAY)
+                        .append(Component.literal(piece.file()).withStyle(ChatFormatting.WHITE))
+                        .append(Component.literal("  yours, left alone").withStyle(ChatFormatting.GRAY)), false);
                 continue;
             }
             if (!write(source, target, piece.content())) {
                 return written;
             }
             written++;
-            source.sendFeedback(() -> Text.literal("wrote ").formatted(Formatting.GREEN)
-                    .append(Text.literal(piece.file()).formatted(Formatting.WHITE))
-                    .append(Text.literal("  -> " + piece.destination()).formatted(Formatting.GRAY)), false);
+            source.sendSuccess(() -> Component.literal("wrote ").withStyle(ChatFormatting.GREEN)
+                    .append(Component.literal(piece.file()).withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal("  -> " + piece.destination()).withStyle(ChatFormatting.GRAY)), false);
         }
 
         written += building(source, definition, folder);
@@ -108,20 +106,20 @@ public final class ScaffoldCommand {
             return written;
         }
 
-        source.sendFeedback(() -> Text.literal(ConfigFiles.relative(folder)).formatted(Formatting.YELLOW)
-                .append(Text.literal("  edit these, then /ddv export " + definition.name()
-                        + " puts them into one zip.").formatted(Formatting.GRAY)), false);
+        source.sendSuccess(() -> Component.literal(ConfigFiles.relative(folder)).withStyle(ChatFormatting.YELLOW)
+                .append(Component.literal("  edit these, then /ddv export " + definition.name()
+                        + " puts them into one zip.").withStyle(ChatFormatting.GRAY)), false);
         return written;
     }
 
     /// The stall as nbt plus the json that places it; binary, so not a {@link Scaffold.Piece}.
-    private static int building(ServerCommandSource source, ProfessionDefinition definition, Path folder) {
-        Optional<NbtCompound> plot = Scaffold.plot(definition);
+    private static int building(CommandSourceStack source, ProfessionDefinition definition, Path folder) {
+        Optional<CompoundTag> plot = Scaffold.plot(definition);
         if (plot.isEmpty()) {
-            source.sendFeedback(() -> Text.literal("none  ").formatted(Formatting.DARK_GRAY)
-                    .append(Text.literal(Scaffold.structureFile(definition)).formatted(Formatting.WHITE))
-                    .append(Text.literal("  " + definition.target() + " has no job site, so there is no "
-                            + "block to build a stall around").formatted(Formatting.GRAY)), false);
+            source.sendSuccess(() -> Component.literal("none  ").withStyle(ChatFormatting.DARK_GRAY)
+                    .append(Component.literal(Scaffold.structureFile(definition)).withStyle(ChatFormatting.WHITE))
+                    .append(Component.literal("  " + definition.target() + " has no job site, so there is no "
+                            + "block to build a stall around").withStyle(ChatFormatting.GRAY)), false);
             return 0;
         }
 
@@ -134,7 +132,7 @@ public final class ScaffoldCommand {
                 ConfigFiles.writeAtomically(nbt, stream -> NbtIo.writeCompressed(plot.get(), stream));
             } catch (IOException e) {
                 DataDrivenVillagers.LOGGER.error("Could not write {}", nbt, e);
-                source.sendError(Text.literal("Could not write " + ConfigFiles.relative(nbt)
+                source.sendFailure(Component.literal("Could not write " + ConfigFiles.relative(nbt)
                         + " - see the server log."));
                 return written;
             }
@@ -152,16 +150,16 @@ public final class ScaffoldCommand {
         return written;
     }
 
-    private static void kept(ServerCommandSource source, Path file) {
-        source.sendFeedback(() -> Text.literal("kept  ").formatted(Formatting.DARK_GRAY)
-                .append(Text.literal(file.getFileName().toString()).formatted(Formatting.WHITE))
-                .append(Text.literal("  yours, left alone").formatted(Formatting.GRAY)), false);
+    private static void kept(CommandSourceStack source, Path file) {
+        source.sendSuccess(() -> Component.literal("kept  ").withStyle(ChatFormatting.DARK_GRAY)
+                .append(Component.literal(file.getFileName().toString()).withStyle(ChatFormatting.WHITE))
+                .append(Component.literal("  yours, left alone").withStyle(ChatFormatting.GRAY)), false);
     }
 
-    private static void wrote(ServerCommandSource source, Path file, String destination) {
-        source.sendFeedback(() -> Text.literal("wrote ").formatted(Formatting.GREEN)
-                .append(Text.literal(file.getFileName().toString()).formatted(Formatting.WHITE))
-                .append(Text.literal("  -> " + destination).formatted(Formatting.GRAY)), false);
+    private static void wrote(CommandSourceStack source, Path file, String destination) {
+        source.sendSuccess(() -> Component.literal("wrote ").withStyle(ChatFormatting.GREEN)
+                .append(Component.literal(file.getFileName().toString()).withStyle(ChatFormatting.WHITE))
+                .append(Component.literal("  -> " + destination).withStyle(ChatFormatting.GRAY)), false);
     }
 
     /// By file name first, then target id: an override registers under the vanilla id, not its file name.
@@ -174,13 +172,13 @@ public final class ScaffoldCommand {
                         .findFirst());
     }
 
-    private static boolean write(ServerCommandSource source, Path target, String content) {
+    private static boolean write(CommandSourceStack source, Path target, String content) {
         try {
             ConfigFiles.writeAtomically(target, content);
             return true;
         } catch (IOException e) {
             DataDrivenVillagers.LOGGER.error("Could not write {}", target, e);
-            source.sendError(Text.literal("Could not write " + ConfigFiles.relative(target)
+            source.sendFailure(Component.literal("Could not write " + ConfigFiles.relative(target)
                     + " - see the server log."));
             return false;
         }

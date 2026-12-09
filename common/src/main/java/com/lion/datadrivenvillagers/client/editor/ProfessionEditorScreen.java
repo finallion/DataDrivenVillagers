@@ -16,21 +16,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.ParentElement;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.tooltip.Tooltip;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.ClickableWidget;
-import net.minecraft.client.gui.widget.CyclingButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.gui.widget.TextWidget;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -40,6 +25,21 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.events.ContainerEventHandler;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 
 /// Builds a profession without leaving the game, and explains every field while it does.
 ///
@@ -109,16 +109,16 @@ public final class ProfessionEditorScreen extends Screen {
     private EditorRowList rowList;
     private int left;
     private int content;
-    private final Map<TextFieldWidget, Source> sources = new HashMap<>();
+    private final Map<EditBox, Source> sources = new HashMap<>();
 
     private FearMode fearMode;
     private PlanMode planMode;
-    private TextFieldWidget fearList;
-    private TextFieldWidget planEntries;
+    private EditBox fearList;
+    private EditBox planEntries;
 
     private List<String> suggestions = List.of();
     private boolean suggestionsClosed;
-    private Element lastFocused;
+    private GuiEventListener lastFocused;
     private int suggestionX;
     private int suggestionY;
     private int suggestionWidth;
@@ -126,7 +126,7 @@ public final class ProfessionEditorScreen extends Screen {
     private List<Note> status = List.of();
 
     private ProfessionEditorScreen(EditorOpenPayload payload) {
-        super(Text.literal("Villager Editor"));
+        super(Component.literal("Villager Editor"));
         this.fileName = payload.fileName();
         this.isNew = payload.fileName().isEmpty();
 
@@ -155,18 +155,18 @@ public final class ProfessionEditorScreen extends Screen {
 
     /// Static so the packet handler need not name this screen type, which a dedicated server must never load.
     public static void open(EditorOpenPayload payload) {
-        MinecraftClient.getInstance().setScreen(new ProfessionEditorScreen(payload));
+        Minecraft.getInstance().setScreen(new ProfessionEditorScreen(payload));
     }
 
     /// Ignored if the screen is already closed; a rejection also reaches the chat, so nothing is lost.
     public static void showResult(EditorResultPayload payload) {
-        if (MinecraftClient.getInstance().currentScreen instanceof ProfessionEditorScreen screen) {
+        if (Minecraft.getInstance().screen instanceof ProfessionEditorScreen screen) {
             screen.status = payload.notes();
         }
     }
 
     @Override
-    public void setFocused(Element focused) {
+    public void setFocused(GuiEventListener focused) {
         if (rowList != null && getFocused() == rowList && focused != rowList) {
             rowList.clearFieldFocus();
         }
@@ -182,26 +182,35 @@ public final class ProfessionEditorScreen extends Screen {
 
         int tabWidth = content / Tab.values().length;
         for (Tab value : Tab.values()) {
-            ButtonWidget button = addDrawableChild(ButtonWidget.builder(Text.literal(value.title),
+            Button button = addRenderableWidget(Button.builder(Component.literal(value.title),
                             press -> switchTo(value))
-                    .dimensions(left + value.ordinal() * tabWidth, 40, tabWidth - 2, 20).build());
+                    .bounds(left + value.ordinal() * tabWidth, 40, tabWidth - 2, 20).build());
             // Vanilla marks the page you are on by taking the button away, and so does this.
             button.active = value != tab;
         }
 
         // Kept across a re-init that leaves the page unchanged; switchTo clears it to jump to the new page's top.
-        double scroll = rowList == null ? 0 : rowList.getScrollY();
+        double scroll = rowList == null ? 0 : rowList.scrollAmount();
 
-        rowList = new EditorRowList(MinecraftClient.getInstance(), content, rowsBottom() - ROWS_TOP, ROWS_TOP,
+        rowList = new EditorRowList(Minecraft.getInstance(), content, rowsBottom() - ROWS_TOP, ROWS_TOP,
                 ROW_STEP, ROW_GUTTER);
         rowList.setX(left);
 
         switch (tab) {
             case BASICS -> {
                 // Lower-cased live, not only on save, so the author sees the real filename right away.
-                TextFieldWidget name = box(EditorFields.BASICS.get(0), fileName,
-                        value -> fileName = value.trim().toLowerCase(Locale.ROOT));
-                name.setTextPredicate(typed -> typed.equals(typed.toLowerCase(Locale.ROOT)));
+                EditBox[] nameBox = new EditBox[1];
+                nameBox[0] = box(EditorFields.BASICS.get(0), fileName, value -> {
+                    String lower = value.toLowerCase(Locale.ROOT);
+                    if (!lower.equals(value) && nameBox[0] != null) {
+                        int cursor = nameBox[0].getCursorPosition();
+                        nameBox[0].setValue(lower);
+                        nameBox[0].setCursorPosition(Math.min(cursor, lower.length()));
+                        return;
+                    }
+                    fileName = lower.trim();
+                });
+                EditBox name = nameBox[0];
                 name.setEditable(isNew);
                 for (int i = 1; i < EditorFields.BASICS.size(); i++) {
                     field(EditorFields.BASICS.get(i));
@@ -212,7 +221,7 @@ public final class ProfessionEditorScreen extends Screen {
                 field(EditorFields.LOOK.get(1));
                 cycle("Hat", HatKind.values(),
                         pick(HatKind.class, JsonEdit.text(root, "hat"), HatKind.NONE),
-                        kind -> Text.literal(kind.name().toLowerCase(Locale.ROOT)),
+                        kind -> Component.literal(kind.name().toLowerCase(Locale.ROOT)),
                         kind -> JsonEdit.setText(root, "hat", kind.name().toLowerCase(Locale.ROOT)),
                         """
                         Decides how much of the villager head your image covers.
@@ -227,7 +236,7 @@ public final class ProfessionEditorScreen extends Screen {
             case WORK -> {
                 cycle("Work behaviour", WorkBehaviour.values(),
                         pick(WorkBehaviour.class, JsonEdit.text(root, "work_behaviour"), WorkBehaviour.STATION),
-                        behaviour -> Text.literal(behaviour.lower()),
+                        behaviour -> Component.literal(behaviour.lower()),
                         behaviour -> JsonEdit.setText(root, "work_behaviour", behaviour.lower()),
                         """
                         Decides what the villager does once it has reached its block.
@@ -245,7 +254,7 @@ public final class ProfessionEditorScreen extends Screen {
                 nested(EditorFields.COMBAT.get(1));
                 nested(EditorFields.COMBAT.get(2));
                 cycle("Runs from", FearMode.values(), fearMode,
-                        mode -> Text.literal(mode.title), this::applyFearMode,
+                        mode -> Component.literal(mode.title), this::applyFearMode,
                         """
                         Decides what happens to the eleven things every villager runs from.
                           vanilla list   the eleven, untouched
@@ -261,7 +270,7 @@ public final class ProfessionEditorScreen extends Screen {
             }
             case PLAN -> {
                 cycle("Day plan", PlanMode.values(), planMode,
-                        mode -> Text.literal(mode.title), this::applyPlanMode,
+                        mode -> Component.literal(mode.title), this::applyPlanMode,
                         """
                         Decides when this villager works, meets and sleeps.
                           vanilla plan  no field written, the plan every villager has
@@ -281,14 +290,14 @@ public final class ProfessionEditorScreen extends Screen {
             }
         }
 
-        rowList.setScrollY(scroll);
-        addDrawableChild(rowList);
+        rowList.setScrollAmount(scroll);
+        addRenderableWidget(rowList);
 
         int buttons = height - 28;
-        addDrawableChild(ButtonWidget.builder(Text.literal("Save and reload"), press -> save())
-                .dimensions(width / 2 - 154, buttons, 150, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("Close"), press -> close())
-                .dimensions(width / 2 + 4, buttons, 150, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Save and reload"), press -> save())
+                .bounds(width / 2 - 154, buttons, 150, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Close"), press -> onClose())
+                .bounds(width / 2 + 4, buttons, 150, 20).build());
     }
 
     /// Status-line room is reserved even when empty, so the rows do not jump when a save answers.
@@ -308,7 +317,7 @@ public final class ProfessionEditorScreen extends Screen {
         tab = value;
         // A page change starts at the top; only a same-page re-init keeps the scroll.
         rowList = null;
-        clearAndInit();
+        rebuildWidgets();
     }
 
     private void field(Spec spec) {
@@ -344,19 +353,20 @@ public final class ProfessionEditorScreen extends Screen {
         });
     }
 
-    /// The label carries the help text as a vanilla tooltip.
-    private TextFieldWidget box(Spec spec, String value, Consumer<String> onChange) {
-        TextWidget label = new TextWidget(LABEL_WIDTH, ROW_HEIGHT, Text.literal(spec.label()), textRenderer)
-                .alignLeft()
-                .setTextColor(LABEL);
-        label.setTooltip(Tooltip.of(Text.literal(spec.help())));
+    private static Component labelText(String text, int color) {
+        return Component.literal(text).withStyle(style -> style.withColor(color));
+    }
 
-        TextFieldWidget widget = new TextFieldWidget(textRenderer, fieldWidth(), ROW_HEIGHT, Text.literal(spec.label()));
+    private EditBox box(Spec spec, String value, Consumer<String> onChange) {
+        StringWidget label = new StringWidget(LABEL_WIDTH, ROW_HEIGHT, labelText(spec.label(), LABEL), font);
+        label.setTooltip(Tooltip.create(Component.literal(spec.help())));
+
+        EditBox widget = new EditBox(font, fieldWidth(), ROW_HEIGHT, Component.literal(spec.label()));
         // The default is 32 characters, which a list of three block ids passes before it is half typed.
         widget.setMaxLength(1024);
-        widget.setPlaceholder(Text.literal(spec.placeholder()));
-        widget.setText(value);
-        widget.setChangedListener(typed -> {
+        widget.setHint(Component.literal(spec.placeholder()));
+        widget.setValue(value);
+        widget.setResponder(typed -> {
             onChange.accept(typed);
             afterTyping(widget, label, spec, typed);
             // Typing is a new question, so a list that was waved away comes back.
@@ -368,8 +378,7 @@ public final class ProfessionEditorScreen extends Screen {
         return widget;
     }
 
-    /// What a box can answer on its own while it is being typed into.
-    private void afterTyping(TextFieldWidget widget, TextWidget label, Spec spec, String typed) {
+    private void afterTyping(EditBox widget, StringWidget label, Spec spec, String typed) {
         String last = EditorFields.lastPart(typed);
         List<String> hits = EditorFields.suggest(spec.source(), typed);
 
@@ -390,49 +399,44 @@ public final class ProfessionEditorScreen extends Screen {
                             + "list under the box leaves the taken ones out.")
                     .orElse(EditorFields.unknownBlock(last) ? last + " is not a block in this game." : "");
         }
-        widget.setEditableColor(problem.isEmpty() ? FIELD_OK : BAD);
-        label.setTextColor(problem.isEmpty() ? LABEL : BAD);
-        label.setTooltip(Tooltip.of(Text.literal(problem.isEmpty() ? spec.help() : problem + "\n\n" + spec.help())));
+        widget.setTextColor(problem.isEmpty() ? FIELD_OK : BAD);
+        label.setMessage(labelText(spec.label(), problem.isEmpty() ? LABEL : BAD));
+        label.setTooltip(Tooltip.create(Component.literal(problem.isEmpty() ? spec.help() : problem + "\n\n" + spec.help())));
     }
 
     /// The one action here reaching past the profession file: writes into the world's own datapacks.
     private void tradesButton() {
-        TextWidget label = new TextWidget(LABEL_WIDTH, ROW_HEIGHT, Text.literal("Default trades"), textRenderer)
-                .alignLeft()
-                .setTextColor(LABEL);
-        label.setTooltip(Tooltip.of(Text.literal("""
+        StringWidget label = new StringWidget(LABEL_WIDTH, ROW_HEIGHT, labelText("Default trades", LABEL), font);
+        label.setTooltip(Tooltip.create(Component.literal("""
                 Writes the VillagersTradingPlus starting file for this profession
                 into this world's own datapacks, filled in from the saved file -
                 the same file /ddv scaffold makes, carried to where the game
                 reads it. Save first; the trades are built from what is on disk.
                 Never overwrites: a trades file already there stays as it is.
                 The answer below names the one command still missing (/reload).""")));
-        ButtonWidget trades = ButtonWidget.builder(Text.literal("Create default trades"), press -> {
+        Button trades = Button.builder(Component.literal("Create default trades"), press -> {
             if (fileName == null || fileName.isEmpty()) {
                 status = List.of(EditorResultPayload.bad("Give the file a name first, on the Basics page."));
                 return;
             }
             status = List.of(EditorResultPayload.ok("Asking the server..."));
             ClientNetwork.send(new EditorTradesPayload(fileName));
-        }).dimensions(0, 0, fieldWidth(), ROW_HEIGHT).build();
+        }).bounds(0, 0, fieldWidth(), ROW_HEIGHT).build();
         rowList.addRow(new EditorRowList.Row(label, trades));
     }
 
-    private <T> void cycle(String label, T[] values, T initial, Function<T, Text> name, Consumer<T> onChange,
+    private <T> void cycle(String label, T[] values, T initial, Function<T, Component> name, Consumer<T> onChange,
                             String help) {
-        TextWidget labelWidget = new TextWidget(LABEL_WIDTH, ROW_HEIGHT, Text.literal(label), textRenderer)
-                .alignLeft()
-                .setTextColor(LABEL);
-        labelWidget.setTooltip(Tooltip.of(Text.literal(help)));
-        CyclingButtonWidget<T> widget = CyclingButtonWidget.builder(name)
-                .values(values)
-                .initially(initial)
-                .omitKeyText()
-                .build(0, 0, fieldWidth(), ROW_HEIGHT, Text.literal(label), (button, value) -> onChange.accept(value));
-        rowList.addRow(new EditorRowList.Row(labelWidget, (ClickableWidget) widget));
+        StringWidget labelWidget = new StringWidget(LABEL_WIDTH, ROW_HEIGHT, labelText(label, LABEL), font);
+        labelWidget.setTooltip(Tooltip.create(Component.literal(help)));
+        CycleButton<T> widget = CycleButton.builder(name, initial)
+                .withValues(values)
+                .displayOnlyValue()
+                .create(0, 0, fieldWidth(), ROW_HEIGHT, Component.literal(label), (button, value) -> onChange.accept(value));
+        rowList.addRow(new EditorRowList.Row(labelWidget, (AbstractWidget) widget));
     }
 
-    /// Never throws on a bad value; `valueOf` would, closing the editor on a typo instead of letting it be corrected.
+    /// A typo must not close the editor, so this never throws.
     private static <T extends Enum<T>> T pick(Class<T> type, String raw, T fallback) {
         for (T value : type.getEnumConstants()) {
             if (value.name().equalsIgnoreCase(raw)) {
@@ -451,11 +455,11 @@ public final class ProfessionEditorScreen extends Screen {
 
     private void applyFearMode(FearMode mode) {
         fearMode = mode;
-        applyFears(fearList == null ? "" : fearList.getText());
-        clearAndInit();
+        applyFears(fearList == null ? "" : fearList.getValue());
+        rebuildWidgets();
     }
 
-    /// Only one of the two keys may be in the file; the parser rejects both at once, so this never writes both.
+    /// Writes one of the two keys, never both.
     private void applyFears(String list) {
         root.remove("flees_from");
         root.remove("flees_only_from");
@@ -480,34 +484,34 @@ public final class ProfessionEditorScreen extends Screen {
 
     private void applyPlanMode(PlanMode mode) {
         planMode = mode;
-        String written = planEntries == null ? "" : planEntries.getText();
+        String written = planEntries == null ? "" : planEntries.getValue();
         switch (mode) {
             case VANILLA -> root.remove("schedule");
             case DEFAULT -> JsonEdit.setText(root, "schedule", "default");
             case NIGHT -> JsonEdit.setText(root, "schedule", "night");
             case CUSTOM -> JsonEdit.setSchedule(root, "schedule", written);
         }
-        clearAndInit();
+        rebuildWidgets();
     }
 
     /// The screen's own focused child is the row list; this follows it down to the field inside.
-    private Element focusedLeaf() {
-        Element current = getFocused();
-        while (current instanceof ParentElement parent && parent.getFocused() != null) {
+    private GuiEventListener focusedLeaf() {
+        GuiEventListener current = getFocused();
+        while (current instanceof ContainerEventHandler parent && parent.getFocused() != null) {
             current = parent.getFocused();
         }
         return current;
     }
 
     private void updateSuggestions() {
-        Element focused = focusedLeaf();
+        GuiEventListener focused = focusedLeaf();
         if (focused != lastFocused) {
             // A different box asks a different question, so a closed suggestion list reopens in this one.
             lastFocused = focused;
             suggestionsClosed = false;
         }
         suggestions = List.of();
-        if (suggestionsClosed || !(focused instanceof TextFieldWidget widget) || !widget.isFocused()
+        if (suggestionsClosed || !(focused instanceof EditBox widget) || !widget.isFocused()
                 || !inView(widget.getY())) {
             return;
         }
@@ -521,8 +525,8 @@ public final class ProfessionEditorScreen extends Screen {
         if (source == null || source == Source.NONE) {
             return;
         }
-        List<String> hits = EditorFields.suggest(source, widget.getText());
-        String last = EditorFields.lastPart(widget.getText());
+        List<String> hits = EditorFields.suggest(source, widget.getValue());
+        String last = EditorFields.lastPart(widget.getValue());
         if (hits.isEmpty() || (hits.size() == 1 && hits.get(0).equals(last))) {
             return;
         }
@@ -534,16 +538,18 @@ public final class ProfessionEditorScreen extends Screen {
 
     /// Replaces only the part being typed, so the rest of a comma list survives; elsewhere it closes the list.
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
+        double mouseX = click.x();
+        double mouseY = click.y();
         if (!suggestions.isEmpty()) {
             boolean inside = mouseX >= suggestionX && mouseX <= suggestionX + suggestionWidth
                     && mouseY >= suggestionY && mouseY < suggestionY + suggestions.size() * SUGGESTION_HEIGHT;
             if (inside) {
                 int index = (int) ((mouseY - suggestionY) / SUGGESTION_HEIGHT);
-                if (focusedLeaf() instanceof TextFieldWidget widget) {
-                    String text = widget.getText();
+                if (focusedLeaf() instanceof EditBox widget) {
+                    String text = widget.getValue();
                     int comma = text.lastIndexOf(',');
-                    widget.setText(comma < 0
+                    widget.setValue(comma < 0
                             ? suggestions.get(index)
                             : text.substring(0, comma + 1) + " " + suggestions.get(index));
                 }
@@ -553,17 +559,17 @@ public final class ProfessionEditorScreen extends Screen {
             suggestionsClosed = true;
             suggestions = List.of();
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(click, doubled);
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE && !suggestions.isEmpty()) {
+    public boolean keyPressed(KeyEvent input) {
+        if (input.key() == GLFW.GLFW_KEY_ESCAPE && !suggestions.isEmpty()) {
             suggestionsClosed = true;
             suggestions = List.of();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(input);
     }
 
     private void save() {
@@ -582,16 +588,16 @@ public final class ProfessionEditorScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        super.extractRenderState(context, mouseX, mouseY, delta);
         // Runs after the rows are placed for this frame, so a row that just scrolled out is not read as in view.
         updateSuggestions();
 
         int content = Math.min(MAX_CONTENT, width - 40);
-        context.drawCenteredTextWithShadow(textRenderer, title, width / 2, 14, TITLE);
+        context.centeredText(font, title, width / 2, 14, TITLE);
         String subtitle = (isNew ? "new file" : fileName + ".json")
                 + "  -  hover a field name;  * needs a restart";
-        context.drawCenteredTextWithShadow(textRenderer, subtitle, width / 2, 26, HINT);
+        context.centeredText(font, subtitle, width / 2, 26, HINT);
 
         if (!suggestions.isEmpty()) {
             int box = suggestions.size() * SUGGESTION_HEIGHT;
@@ -601,7 +607,7 @@ public final class ProfessionEditorScreen extends Screen {
                 int rowY = suggestionY + i * SUGGESTION_HEIGHT;
                 boolean under = mouseY >= rowY && mouseY < rowY + SUGGESTION_HEIGHT
                         && mouseX >= suggestionX && mouseX <= suggestionX + suggestionWidth;
-                context.drawTextWithShadow(textRenderer, suggestions.get(i), suggestionX + 3, rowY + 2,
+                context.text(font, suggestions.get(i), suggestionX + 3, rowY + 2,
                         under ? TITLE : LABEL);
             }
         }
@@ -612,14 +618,14 @@ public final class ProfessionEditorScreen extends Screen {
         int statusY = Math.max(reservedTop, height - 34 - lines.size() * 10);
         context.enableScissor(0, reservedTop, width, height - 30);
         for (Wrapped line : lines) {
-            context.drawTextWithShadow(textRenderer, line.text(), (width - content) / 2, statusY,
+            context.text(font, line.text(), (width - content) / 2, statusY,
                     line.colour());
             statusY += 10;
         }
         context.disableScissor();
     }
 
-    private record Wrapped(OrderedText text, int colour) {
+    private record Wrapped(FormattedCharSequence text, int colour) {
     }
 
     private List<Wrapped> wrapped(int content) {
@@ -630,7 +636,7 @@ public final class ProfessionEditorScreen extends Screen {
                 case WARN -> WARN;
                 case BAD -> BAD;
             };
-            for (OrderedText line : textRenderer.wrapLines(Text.literal(note.text()), content)) {
+            for (FormattedCharSequence line : font.split(Component.literal(note.text()), content)) {
                 lines.add(new Wrapped(line, colour));
             }
         }
@@ -639,7 +645,7 @@ public final class ProfessionEditorScreen extends Screen {
 
     /// Judged by what villagers actually do; pausing the game would hide that.
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 }

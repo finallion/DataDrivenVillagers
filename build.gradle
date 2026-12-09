@@ -1,6 +1,7 @@
 plugins {
-	id "architectury-plugin" version "3.4-SNAPSHOT"
-	id "dev.architectury.loom" version "1.11-SNAPSHOT" apply false
+	id "architectury-plugin" version "3.5.170"
+	id "dev.architectury.loom-no-remap" version "1.17.493" apply false
+	id "com.gradleup.shadow" version "9.6.1" apply false
 	id "me.modmuss50.mod-publish-plugin" version "1.1.0"
 }
 
@@ -9,23 +10,15 @@ architectury {
 }
 
 subprojects {
-	apply plugin: "dev.architectury.loom"
-
-	loom {
-		silentMojangMappingsLicense()
-	}
+	apply plugin: "dev.architectury.loom-no-remap"
 
 	dependencies {
 		minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
-		mappings loom.layered {
-			mappings "net.fabricmc:yarn:${rootProject.yarn_mappings}"
-			mappings "dev.architectury:yarn-mappings-patch-neoforge:${rootProject.yarn_mappings_patch_neoforge_version}"
-		}
 	}
 }
 
 allprojects {
-	apply plugin: "java"
+	apply plugin: "java-library"
 	apply plugin: "architectury-plugin"
 	apply plugin: "maven-publish"
 
@@ -36,13 +29,14 @@ allprojects {
 	group = rootProject.maven_group
 
 	repositories {
-		mavenCentral()
+		mavenLocal()
 		maven { url 'https://maven.neoforged.net/releases' }
+		mavenCentral()
 	}
 
-	tasks.withType(JavaCompile) {
+	tasks.withType(JavaCompile).configureEach {
 		options.encoding = "UTF-8"
-		options.release = 21
+		options.release = 25
 	}
 
 	java {
@@ -50,6 +44,10 @@ allprojects {
 	}
 }
 
+
+evaluationDependsOn(":common")
+evaluationDependsOn(":fabric")
+evaluationDependsOn(":neoforge")
 
 publishMods {
 	dryRun = providers.environmentVariable("PUBLISH_LIVE").getOrElse("false") != "true"
@@ -84,15 +82,17 @@ publishMods {
 		file project(":fabric")
 		modLoaders.add("fabric")
 		requires { slug = "fabric-api" }
+		requires { slug = "villagerstradingplus" }
 	}
 
 	curseforge("curseforgeNeoForge") {
 		from cfOptions
 		file project(":neoforge")
 		modLoaders.add("neoforge")
+		requires { slug = "villagerstradingplus" }
 	}
 
-	// One Modrinth version per loader, so the loader has to be part of the version number as well.
+	// One Modrinth version per loader, so the version number carries the loader.
 	modrinth("modrinthFabric") {
 		from mrOptions
 		file project(":fabric")
@@ -100,6 +100,7 @@ publishMods {
 		displayName = "DataDrivenVillagers ${rootProject.mod_version} for MC ${rootProject.minecraft_version} (Fabric)"
 		modLoaders.add("fabric")
 		requires { slug = "fabric-api" }
+		requires { slug = "villagerstradingplus" }
 	}
 
 	modrinth("modrinthNeoForge") {
@@ -108,6 +109,7 @@ publishMods {
 		version = "${project.version}-neoforge"
 		displayName = "DataDrivenVillagers ${rootProject.mod_version} for MC ${rootProject.minecraft_version} (NeoForge)"
 		modLoaders.add("neoforge")
+		requires { slug = "villagerstradingplus" }
 	}
 
 	github {
@@ -115,7 +117,7 @@ publishMods {
 		repository = "finallion/DataDrivenVillagers"
 		commitish = providers.environmentVariable("GITHUB_SHA").getOrElse(rootProject.minecraft_version)
 		file project(":fabric")
-		additionalFiles.from(project(":neoforge").tasks.named("remapJar").flatMap { it.archiveFile })
+		additionalFiles.from(project(":neoforge").tasks.named("shadowJar").flatMap { it.archiveFile })
 		modLoaders.add("fabric")
 		modLoaders.add("neoforge")
 	}

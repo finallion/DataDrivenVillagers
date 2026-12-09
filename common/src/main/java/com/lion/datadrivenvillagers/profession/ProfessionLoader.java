@@ -13,27 +13,29 @@ import com.lion.datadrivenvillagers.mixin.PointOfInterestTypesAccessor;
 import com.lion.datadrivenvillagers.platform.ConfigDirectory;
 import com.lion.datadrivenvillagers.platform.PlatformInfo;
 import com.lion.datadrivenvillagers.platform.RegistryHelper;
-
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.FluidBlock;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.trading.TradeSet;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.village.VillagerProfession;
-import net.minecraft.world.EmptyBlockView;
-import net.minecraft.world.poi.PointOfInterestType;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.village.poi.PoiType;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
@@ -60,7 +62,7 @@ public final class ProfessionLoader {
 
     /// Refreshed by every reload, so a later server start retries overrides against what is on disk now.
     private static final List<ProfessionDefinition> PARSED = new ArrayList<>();
-    private static final Map<Identifier, PointOfInterestType> POINTS_OF_INTEREST = new LinkedHashMap<>();
+    private static final Map<Identifier, PoiType> POINTS_OF_INTEREST = new LinkedHashMap<>();
     private static final Set<Identifier> POI_FAILED = new LinkedHashSet<>();
 
     /// Override files rejected only because their target profession did not exist yet; retried at server start.
@@ -124,9 +126,9 @@ public final class ProfessionLoader {
                 continue;
             }
             try {
-                PointOfInterestType poi = createPointOfInterest(definition, claimedByEarlierFiles);
+                PoiType poi = createPointOfInterest(definition, claimedByEarlierFiles);
                 POINTS_OF_INTEREST.put(definition.id(), poi);
-                for (BlockState state : poi.blockStates()) {
+                for (BlockState state : poi.matchingStates()) {
                     claimedByEarlierFiles.put(state, definition.id());
                 }
             } catch (Exception e) {
@@ -143,7 +145,7 @@ public final class ProfessionLoader {
             if (definition.isOverride() || POI_FAILED.contains(definition.id())) {
                 continue;
             }
-            PointOfInterestType poi = POINTS_OF_INTEREST.get(definition.id());
+            PoiType poi = POINTS_OF_INTEREST.get(definition.id());
             if (poi == null) {
                 continue;
             }
@@ -189,7 +191,7 @@ public final class ProfessionLoader {
 
     /// Only a missing target profession is worth a retry; every other rejection reason stays as it is.
     private static void trackIfAwaitingTarget(ProfessionDefinition definition, String file) {
-        if (Registries.VILLAGER_PROFESSION.getOptionalValue(definition.target()).isEmpty()) {
+        if (BuiltInRegistries.VILLAGER_PROFESSION.getOptional(definition.target()).isEmpty()) {
             AWAITING_TARGET.add(file);
         } else {
             AWAITING_TARGET.remove(file);
@@ -203,7 +205,7 @@ public final class ProfessionLoader {
 
     /// Registers one point of interest, then fills POI_STATES_TO_TYPE, which needs the registry entry.
     private static void registerOnePointOfInterest(ProfessionDefinition definition) {
-        PointOfInterestType poi = POINTS_OF_INTEREST.get(definition.id());
+        PoiType poi = POINTS_OF_INTEREST.get(definition.id());
         if (poi == null) {
             return;
         }
@@ -224,10 +226,10 @@ public final class ProfessionLoader {
         }
 
         try {
-            RegistryEntry<PointOfInterestType> entry = Registries.POINT_OF_INTEREST_TYPE.getEntry(poi);
+            Holder<PoiType> entry = BuiltInRegistries.POINT_OF_INTEREST_TYPE.wrapAsHolder(poi);
 
             // Vanilla fills this map in static init before mod POIs exist; the sensor reads it, not the registry.
-            for (BlockState state : poi.blockStates()) {
+            for (BlockState state : poi.matchingStates()) {
                 PointOfInterestTypesAccessor.ddv$poiStatesToType().put(state, entry);
             }
             ProfessionRegistry.add(definition, entry);
@@ -239,12 +241,12 @@ public final class ProfessionLoader {
     }
 
     /// Names the one workstation block another job site already owns, if any.
-    private static Optional<String> conflictReason(PointOfInterestType poi) {
-        for (BlockState state : poi.blockStates()) {
-            RegistryEntry<PointOfInterestType> existing = PointOfInterestTypesAccessor.ddv$poiStatesToType().get(state);
+    private static Optional<String> conflictReason(PoiType poi) {
+        for (BlockState state : poi.matchingStates()) {
+            Holder<PoiType> existing = PointOfInterestTypesAccessor.ddv$poiStatesToType().get(state);
             if (existing != null) {
-                String owner = existing.getKey().map(key -> key.getValue().toString()).orElse("another job site");
-                return Optional.of(Registries.BLOCK.getId(state.getBlock()) + " is already a job site of " + owner);
+                String owner = existing.unwrapKey().map(key -> key.identifier().toString()).orElse("another job site");
+                return Optional.of(BuiltInRegistries.BLOCK.getKey(state.getBlock()) + " is already a job site of " + owner);
             }
         }
         return Optional.empty();
@@ -315,7 +317,7 @@ public final class ProfessionLoader {
         PARSED.clear();
         PARSED.addAll(fresh);
 
-        // A file no longer on disk cannot be retried, so it must not linger in the tracking set.
+        // A missing file cannot be retried. Remove it from the tracking set.
         Set<String> freshOverrideFiles = new LinkedHashSet<>();
         for (ProfessionDefinition definition : fresh) {
             if (definition.isOverride()) {
@@ -326,7 +328,7 @@ public final class ProfessionLoader {
 
         DataDrivenVillagers.newGeneration();
 
-        // After newGeneration(): the VillagerSchedules cache drops old plans only once the counter moved.
+        // Rebrief after newGeneration(): the plan cache drops old plans only then.
         int villagers = rebriefed.isEmpty() ? 0 : rebrief(server, rebriefed);
         if (villagers > 0) {
             // "(brains)" is not a file name and must not look like one.
@@ -352,7 +354,7 @@ public final class ProfessionLoader {
         return kept;
     }
 
-    /// The rejection, plus whether an earlier version of the profession is still in effect.
+    /// Rejection text. Adds a note when an earlier version stays in effect.
     static String rejectionDetail(LoadError error, Map<Identifier, ProfessionDefinition> kept) {
         for (ProfessionDefinition definition : kept.values()) {
             if ((definition.name() + EXTENSION).equals(error.file())) {
@@ -373,7 +375,7 @@ public final class ProfessionLoader {
         }
     }
 
-    /// Whether a definition changes what `initBrain` builds; `flees_from`/`villages` need no rebuild, asked every tick.
+    /// Whether a definition changes the brain build; `flees_from` and `villages` are asked every tick.
     private static boolean needsBrain(ProfessionDefinition definition) {
         return definition.schedule().isPresent() || definition.workBehaviour() != WorkBehaviour.STATION
                 || definition.attack().isPresent() || definition.health().isPresent();
@@ -406,18 +408,18 @@ public final class ProfessionLoader {
         return String.join(", ", said);
     }
 
-    /// Collected first, not rebuilt while iterating entities; rebuilds via vanilla's `reinitializeBrain`.
+    /// Collect first. Do not rebuild brains while iterating entities.
     private static int rebrief(MinecraftServer server, Set<Identifier> professions) {
         int touched = 0;
-        for (ServerWorld world : server.getWorlds()) {
-            List<VillagerEntity> affected = new ArrayList<>();
-            for (Entity entity : world.iterateEntities()) {
-                if (entity instanceof VillagerEntity villager && professions.contains(professionOf(villager))) {
+        for (ServerLevel world : server.getAllLevels()) {
+            List<Villager> affected = new ArrayList<>();
+            for (Entity entity : world.getAllEntities()) {
+                if (entity instanceof Villager villager && professions.contains(professionOf(villager))) {
                     affected.add(villager);
                 }
             }
-            for (VillagerEntity villager : affected) {
-                villager.reinitializeBrain(world);
+            for (Villager villager : affected) {
+                villager.refreshBrain(world);
                 touched++;
             }
         }
@@ -425,9 +427,9 @@ public final class ProfessionLoader {
     }
 
     /// @return null for an unregistered profession, which matches nothing
-    private static Identifier professionOf(VillagerEntity villager) {
-        return villager.getVillagerData().profession().getKey()
-                .map(RegistryKey::getValue)
+    private static Identifier professionOf(Villager villager) {
+        return villager.getVillagerData().profession().unwrapKey()
+                .map(ResourceKey::identifier)
                 .orElse(null);
     }
 
@@ -490,11 +492,11 @@ public final class ProfessionLoader {
             return "";
         }
 
-        Optional<RegistryEntry<PointOfInterestType>> jobSite = jobSiteFor(next);
+        Optional<Holder<PoiType>> jobSite = jobSiteFor(next);
         if (jobSite.isEmpty()) {
             return "blocks unchanged, there is no job site to move them to";
         }
-        RegistryEntry<PointOfInterestType> poi = jobSite.get();
+        Holder<PoiType> poi = jobSite.get();
 
         int released = 0;
         int claimed = 0;
@@ -542,8 +544,8 @@ public final class ProfessionLoader {
     }
 
     /// Clears only states that still point at this job site.
-    private static int releaseBlock(Identifier blockId, RegistryEntry<PointOfInterestType> poi) {
-        Optional<Block> block = Registries.BLOCK.getOptionalValue(blockId);
+    private static int releaseBlock(Identifier blockId, Holder<PoiType> poi) {
+        Optional<Block> block = BuiltInRegistries.BLOCK.getOptional(blockId);
         if (block.isEmpty()) {
             return 0;
         }
@@ -557,9 +559,9 @@ public final class ProfessionLoader {
         return removed ? 1 : 0;
     }
 
-    private static boolean claimBlock(Identifier blockId, RegistryEntry<PointOfInterestType> poi,
+    private static boolean claimBlock(Identifier blockId, Holder<PoiType> poi,
                                       boolean allowNaturalBlock) {
-        Optional<Block> block = Registries.BLOCK.getOptionalValue(blockId);
+        Optional<Block> block = BuiltInRegistries.BLOCK.getOptional(blockId);
         if (block.isEmpty() || !check(block.get(), allowNaturalBlock, null, Map.of()).usable()) {
             return false;
         }
@@ -570,21 +572,21 @@ public final class ProfessionLoader {
     }
 
     private static void releaseWorkstations(ProfessionDefinition gone) {
-        Optional<RegistryEntry<PointOfInterestType>> jobSite = jobSiteFor(gone);
+        Optional<Holder<PoiType>> jobSite = jobSiteFor(gone);
         if (jobSite.isEmpty()) {
             return;
         }
-        RegistryEntry<PointOfInterestType> poi = jobSite.get();
+        Holder<PoiType> poi = jobSite.get();
         for (Identifier blockId : gone.ownBlocks()) {
             releaseBlock(blockId, poi);
         }
     }
 
-    private static Optional<RegistryEntry<PointOfInterestType>> jobSiteFor(ProfessionDefinition definition) {
+    private static Optional<Holder<PoiType>> jobSiteFor(ProfessionDefinition definition) {
         if (!definition.isOverride()) {
             return ProfessionRegistry.poiEntry(definition.target());
         }
-        return Registries.VILLAGER_PROFESSION.getOptionalValue(definition.target())
+        return BuiltInRegistries.VILLAGER_PROFESSION.getOptional(definition.target())
                 .flatMap(ProfessionLoader::jobSiteOf);
     }
 
@@ -622,7 +624,7 @@ public final class ProfessionLoader {
     /// Extra blocks only need new POI_STATES_TO_TYPE entries, since vanilla's predicate asks `holder.is(poiKey)`.
     private static void applyOverride(ProfessionDefinition definition) {
         Identifier target = definition.target();
-        VillagerProfession profession = Registries.VILLAGER_PROFESSION.getOptionalValue(target)
+        VillagerProfession profession = BuiltInRegistries.VILLAGER_PROFESSION.getOptional(target)
                 .orElseThrow(() -> new DefinitionParseException(targetMissingReason(target)));
 
         // One override per target; otherwise the alphabetically later file silently wins.
@@ -633,7 +635,7 @@ public final class ProfessionLoader {
                     + ".json already overrides it; one file per profession, merge the two");
         }
 
-        RegistryEntry<PointOfInterestType> jobSite = jobSiteOf(profession).orElse(null);
+        Holder<PoiType> jobSite = jobSiteOf(profession).orElse(null);
         if (!definition.addWorkstations().isEmpty()) {
             if (jobSite == null) {
                 throw new DefinitionParseException("profession " + target
@@ -648,7 +650,7 @@ public final class ProfessionLoader {
     /// Runs at server start. Restores POI states a registry refresh dropped, then retries rejected overrides.
     public static void reapplyAtServerStart() {
         for (ProfessionDefinition definition : ProfessionRegistry.ordered()) {
-            Optional<RegistryEntry<PointOfInterestType>> jobSite = jobSiteFor(definition);
+            Optional<Holder<PoiType>> jobSite = jobSiteFor(definition);
             if (jobSite.isEmpty()) {
                 continue;
             }
@@ -665,7 +667,7 @@ public final class ProfessionLoader {
         List<String> warnings = new ArrayList<>();
         for (ProfessionDefinition definition : ProfessionRegistry.ordered()) {
             for (Identifier blockId : definition.ownBlocks()) {
-                Optional<Block> block = Registries.BLOCK.getOptionalValue(blockId);
+                Optional<Block> block = BuiltInRegistries.BLOCK.getOptional(blockId);
                 if (block.isEmpty()) {
                     continue;
                 }
@@ -676,7 +678,7 @@ public final class ProfessionLoader {
                 }
                 // The fixed lists cover vanilla; the tags only catch bulk-placed blocks of other mods.
                 if (!definition.allowNaturalBlock() && !blockId.getNamespace().equals(Identifier.DEFAULT_NAMESPACE)
-                        && generatesInBulk(block.get().getDefaultState())) {
+                        && generatesInBulk(block.get().defaultBlockState())) {
                     warnings.add(definition.target() + " claims " + blockId + ", which world generation "
                             + "likely places in bulk; set \"allow_natural_block\": true if that is intended");
                 }
@@ -686,19 +688,19 @@ public final class ProfessionLoader {
     }
 
     private static boolean generatesInBulk(BlockState state) {
-        return state.isIn(BlockTags.BASE_STONE_OVERWORLD) || state.isIn(BlockTags.BASE_STONE_NETHER)
-                || state.isIn(BlockTags.DIRT) || state.isIn(BlockTags.SAND)
-                || state.isIn(BlockTags.LOGS) || state.isIn(BlockTags.LEAVES)
-                || state.isIn(BlockTags.TERRACOTTA);
+        return state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.BASE_STONE_NETHER)
+                || state.is(BlockTags.SUBSTRATE_OVERWORLD) || state.is(BlockTags.SAND)
+                || state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)
+                || state.is(BlockTags.TERRACOTTA);
     }
 
     /// Fills only states a registry refresh left empty, leaving an already-claimed state as it is.
     private static void reclaim(Identifier owner, List<Identifier> blockIds,
-                                RegistryEntry<PointOfInterestType> jobSite, boolean allowNaturalBlock) {
-        String jobSiteId = jobSite.getKey().map(key -> key.getValue().toString()).orElse(null);
+                                Holder<PoiType> jobSite, boolean allowNaturalBlock) {
+        String jobSiteId = jobSite.unwrapKey().map(key -> key.identifier().toString()).orElse(null);
         int restored = 0;
         for (Identifier blockId : blockIds) {
-            Optional<Block> block = Registries.BLOCK.getOptionalValue(blockId);
+            Optional<Block> block = BuiltInRegistries.BLOCK.getOptional(blockId);
             if (block.isEmpty()) {
                 continue;
             }
@@ -773,22 +775,22 @@ public final class ProfessionLoader {
     }
 
     /// Asks the profession's predicate, not names, since another mod need not name its job site after it.
-    public static Optional<RegistryEntry<PointOfInterestType>> jobSiteOf(VillagerProfession profession) {
-        return Registries.POINT_OF_INTEREST_TYPE.streamEntries()
-                .filter(entry -> profession.acquirableWorkstation().test(entry))
-                .map(entry -> (RegistryEntry<PointOfInterestType>) entry)
+    public static Optional<Holder<PoiType>> jobSiteOf(VillagerProfession profession) {
+        return BuiltInRegistries.POINT_OF_INTEREST_TYPE.listElements()
+                .filter(entry -> profession.acquirableJobSite().test(entry))
+                .map(entry -> (Holder<PoiType>) entry)
                 .findFirst();
     }
 
     private static void addWorkstations(ProfessionDefinition definition,
-                                        RegistryEntry<PointOfInterestType> jobSite) {
+                                        Holder<PoiType> jobSite) {
         List<Identifier> missing = new ArrayList<>();
         List<String> taken = new ArrayList<>();
         List<String> unsuitable = new ArrayList<>();
         int added = 0;
 
         for (Identifier blockId : definition.addWorkstations()) {
-            Optional<Block> block = Registries.BLOCK.getOptionalValue(blockId);
+            Optional<Block> block = BuiltInRegistries.BLOCK.getOptional(blockId);
             if (block.isEmpty()) {
                 missing.add(blockId);
                 continue;
@@ -866,7 +868,7 @@ public final class ProfessionLoader {
         }
     }
 
-    private static PointOfInterestType createPointOfInterest(ProfessionDefinition definition,
+    private static PoiType createPointOfInterest(ProfessionDefinition definition,
                                                                Map<BlockState, Identifier> claimedByEarlierFiles) {
         Set<BlockState> states = new LinkedHashSet<>();
         List<Identifier> missing = new ArrayList<>();
@@ -874,7 +876,7 @@ public final class ProfessionLoader {
         List<String> unsuitable = new ArrayList<>();
 
         for (Identifier blockId : definition.workstations()) {
-            Optional<Block> block = Registries.BLOCK.getOptionalValue(blockId);
+            Optional<Block> block = BuiltInRegistries.BLOCK.getOptional(blockId);
             if (block.isEmpty()) {
                 missing.add(blockId);
                 continue;
@@ -909,18 +911,18 @@ public final class ProfessionLoader {
                     definition.id(), unsuitable);
         }
 
-        return new PointOfInterestType(Set.copyOf(states), definition.ticketCount(), definition.searchDistance());
+        return new PoiType(Set.copyOf(states), definition.ticketCount(), definition.searchDistance());
     }
 
     static Optional<String> unsuitableWorkstation(Block block, boolean allowNaturalBlock) {
-        Identifier id = Registries.BLOCK.getId(block);
-        if (block.getDefaultState().isAir()) {
+        Identifier id = BuiltInRegistries.BLOCK.getKey(block);
+        if (block.defaultBlockState().isAir()) {
             return Optional.of(id + " is air and cannot be a workstation");
         }
-        if (block instanceof FluidBlock) {
+        if (block instanceof LiquidBlock) {
             return Optional.of(id + " is a fluid and cannot be a workstation");
         }
-        if (block.getDefaultState().getCollisionShape(EmptyBlockView.INSTANCE, BlockPos.ORIGIN).isEmpty()) {
+        if (block.defaultBlockState().getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty()) {
             return Optional.of(id + " has no collision and cannot be a workstation");
         }
         if (NaturalBlocks.IDS.contains(id)) {
@@ -936,9 +938,7 @@ public final class ProfessionLoader {
         return Optional.empty();
     }
 
-    /// Whether a block is usable as a workstation, and who owns it if not; the one check every claim,
-    /// reclaim and validation path shares. `ownId` exempts a block this profession already owns.
-    /// `pendingClaims` are claims made earlier in the same load pass, before they reach POI_STATES_TO_TYPE.
+    /// Whether a block is usable as a workstation, and who owns it if not.
     public record BlockVerdict(Optional<String> unsuitableReason, Optional<String> ownerId, boolean anyStateFree) {
         public boolean usable() {
             return unsuitableReason.isEmpty() && ownerId.isEmpty();
@@ -986,10 +986,10 @@ public final class ProfessionLoader {
     /// One point of interest type per block state; NeoForge aborts a second claim, Fabric lets the last writer win.
     public static Optional<String> existingOwner(Set<BlockState> states) {
         for (BlockState state : states) {
-            RegistryEntry<PointOfInterestType> existing = PointOfInterestTypesAccessor.ddv$poiStatesToType().get(state);
+            Holder<PoiType> existing = PointOfInterestTypesAccessor.ddv$poiStatesToType().get(state);
             if (existing != null) {
-                return Optional.of(existing.getKey()
-                        .map(key -> key.getValue().toString())
+                return Optional.of(existing.unwrapKey()
+                        .map(key -> key.identifier().toString())
                         .orElse("another job site"));
             }
         }
@@ -1008,7 +1008,7 @@ public final class ProfessionLoader {
         int usable = 0;
 
         for (Identifier blockId : definition.workstations()) {
-            Optional<Block> block = Registries.BLOCK.getOptionalValue(blockId);
+            Optional<Block> block = BuiltInRegistries.BLOCK.getOptional(blockId);
             if (block.isEmpty()) {
                 missing.add(blockId);
                 continue;
@@ -1047,28 +1047,37 @@ public final class ProfessionLoader {
     }
 
     /// Identity comparison: the point of interest may not be registered yet, so there is no key to match.
-    private static VillagerProfession createProfession(ProfessionDefinition definition, PointOfInterestType poi) {
-        Predicate<RegistryEntry<PointOfInterestType>> matches = entry -> entry.value() == poi;
+    private static VillagerProfession createProfession(ProfessionDefinition definition, PoiType poi) {
+        Predicate<Holder<PoiType>> matches = entry -> entry.value() == poi;
         return new VillagerProfession(
                 displayName(definition),
                 matches,
                 matches,
                 items(definition),
                 blocks(definition),
-                workSound(definition));
+                workSound(definition),
+                tradeSets(definition));
     }
 
-    private static Text displayName(ProfessionDefinition definition) {
+    private static Int2ObjectMap<ResourceKey<TradeSet>> tradeSets(ProfessionDefinition definition) {
+        Int2ObjectMap<ResourceKey<TradeSet>> sets = new Int2ObjectOpenHashMap<>();
+        for (int level = 1; level <= 5; level++) {
+            sets.put(level, ResourceKey.create(Registries.TRADE_SET, DataDrivenVillagers.id(definition.id().getPath() + "/level_" + level)));
+        }
+        return sets;
+    }
+
+    private static Component displayName(ProfessionDefinition definition) {
         String key = PlatformInfo.villagerNameKey(definition.target());
         return definition.displayName()
-                .map(fallback -> (Text) Text.translatableWithFallback(key, fallback))
-                .orElseGet(() -> Text.translatable(key));
+                .map(fallback -> (Component) Component.translatableWithFallback(key, fallback))
+                .orElseGet(() -> Component.translatable(key));
     }
 
     private static ImmutableSet<Item> items(ProfessionDefinition definition) {
         ImmutableSet.Builder<Item> builder = ImmutableSet.builder();
         for (Identifier id : definition.gatherable()) {
-            Registries.ITEM.getOptionalValue(id).ifPresentOrElse(builder::add,
+            BuiltInRegistries.ITEM.getOptional(id).ifPresentOrElse(builder::add,
                     () -> DataDrivenVillagers.LOGGER.warn("Profession {} ignores unknown gatherable item {}",
                             definition.id(), id));
         }
@@ -1078,7 +1087,7 @@ public final class ProfessionLoader {
     private static ImmutableSet<Block> blocks(ProfessionDefinition definition) {
         ImmutableSet.Builder<Block> builder = ImmutableSet.builder();
         for (Identifier id : definition.secondarySites()) {
-            Registries.BLOCK.getOptionalValue(id).ifPresentOrElse(builder::add,
+            BuiltInRegistries.BLOCK.getOptional(id).ifPresentOrElse(builder::add,
                     () -> DataDrivenVillagers.LOGGER.warn("Profession {} ignores unknown secondary job site {}",
                             definition.id(), id));
         }
@@ -1088,7 +1097,7 @@ public final class ProfessionLoader {
     /// Null is a legal work sound; vanilla nitwits have none.
     private static SoundEvent workSound(ProfessionDefinition definition) {
         return definition.workSound()
-                .map(id -> Registries.SOUND_EVENT.getOptionalValue(id).orElseGet(() -> {
+                .map(id -> BuiltInRegistries.SOUND_EVENT.getOptional(id).orElseGet(() -> {
                     DataDrivenVillagers.LOGGER.warn("Profession {} ignores unknown work sound {}",
                             definition.id(), id);
                     return null;

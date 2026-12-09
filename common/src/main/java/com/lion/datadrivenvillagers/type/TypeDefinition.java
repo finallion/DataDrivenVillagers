@@ -1,11 +1,9 @@
 package com.lion.datadrivenvillagers.type;
 
 import com.lion.datadrivenvillagers.TexturedDefinition;
-
-import net.minecraft.util.Identifier;
-
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 /// One parsed villager type file: the texture layer under the profession, chosen by the biome a
 /// villager is born in.

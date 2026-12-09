@@ -5,9 +5,13 @@
   "name": "DataDrivenVillagers",
   "description": "Define villager professions in JSON. Bind one to a workstation block, give it a texture, and let VillagersTradingPlus handle the trades.",
   "authors": [
-    "Lion"
+    "LithiumPlus"
   ],
-  "contact": {},
+  "contact": {
+    "homepage": "https://github.com/finallion/DataDrivenVillagers",
+    "sources": "https://github.com/finallion/DataDrivenVillagers",
+    "issues": "https://github.com/finallion/DataDrivenVillagers/issues"
+  },
 
   "license": "GPL-3.0-only",
   "icon": "assets/datadrivenvillagers/icon.png",
@@ -28,10 +32,8 @@
   "depends": {
     "fabricloader": ">=0.16.0",
     "fabric-api": "*",
-    "minecraft": ">=1.21.8 <1.21.9",
-    "java": ">=21"
-  },
-  "recommends": {
+    "minecraft": ">=26.1.2 <26.2",
+    "java": ">=25",
     "villagertradingplus": ">=1.0.0"
   },
   "custom": {

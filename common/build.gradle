@@ -1,13 +1,30 @@
 dependencies {
-	modImplementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
+	implementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
 
-	testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"
+	testImplementation platform("org.junit:junit-bom:5.10.2")
+	testImplementation "org.junit.jupiter:junit-jupiter"
+	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }
 
-test {
+tasks.named("test") {
 	useJUnitPlatform()
+	testLogging {
+		events "passed", "failed"
+		showStandardStreams = true
+	}
 }
 
 architectury {
 	common(rootProject.enabled_platforms.split(","))
+}
+
+dependencies {
+	compileOnly("lion.villagerstradingplus:villagerstradingplus-fabric:${rootProject.villagerstradingplus_version}+mc${rootProject.minecraft_version}") {
+		changing = true
+		transitive = false
+	}
+}
+
+configurations.all {
+	resolutionStrategy.cacheChangingModulesFor 0, "seconds"
 }

@@ -1,10 +1,9 @@
 package com.lion.datadrivenvillagers.structure;
 
 import net.minecraft.SharedConstants;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.util.Identifier;
-
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.resources.Identifier;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,8 +19,7 @@ public final class PlotGenerator {
 
     static final int SIZE = 5;
 
-    /// Materials per village type, following the vanilla houses. Snowy and taiga both build in spruce,
-    /// so the snowy roof is snow, as on vanilla's snowy houses.
+    /// Materials per village type. Snowy and taiga both use spruce.
     private record Materials(String floor, String post, String roof) {
     }
 
@@ -50,15 +48,15 @@ public final class PlotGenerator {
     }
 
     /// A `village` outside the five vanilla types draws in plains materials.
-    public static NbtCompound plot(Identifier workstation, String village) {
-        return plot(workstation, village, SharedConstants.getGameVersion().dataVersion().id());
+    public static CompoundTag plot(Identifier workstation, String village) {
+        return plot(workstation, village, SharedConstants.getCurrentVersion().dataVersion().version());
     }
 
     /// @param dataVersion the game's data version, passed in so tests need no `SharedConstants`
-    static NbtCompound plot(Identifier workstation, String village, int dataVersion) {
+    static CompoundTag plot(Identifier workstation, String village, int dataVersion) {
         Materials materials = MATERIALS.getOrDefault(village, MATERIALS.get("plains"));
         Palette palette = new Palette();
-        NbtList blocks = new NbtList();
+        ListTag blocks = new ListTag();
 
         int floor = palette.of(materials.floor());
         int post = palette.of(materials.post());
@@ -95,26 +93,26 @@ public final class PlotGenerator {
         blocks.add(block(1, 1, 0, torch));
         blocks.add(block(1, 1, SIZE - 1, torch));
 
-        NbtCompound root = new NbtCompound();
+        CompoundTag root = new CompoundTag();
         root.put("size", ints(SIZE, SIZE, SIZE));
-        root.put("entities", new NbtList());
+        root.put("entities", new ListTag());
         root.put("blocks", blocks);
         root.put("palette", palette.toNbt());
         root.putInt("DataVersion", dataVersion);
         return root;
     }
 
-    private static NbtCompound block(int x, int y, int z, int state) {
-        NbtCompound block = new NbtCompound();
+    private static CompoundTag block(int x, int y, int z, int state) {
+        CompoundTag block = new CompoundTag();
         block.put("pos", ints(x, y, z));
         block.putInt("state", state);
         return block;
     }
 
-    private static NbtCompound jigsaw(int x, int y, int z, int state, String nameAndTarget, String pool,
+    private static CompoundTag jigsaw(int x, int y, int z, int state, String nameAndTarget, String pool,
                                       String joint, String finalState) {
-        NbtCompound block = block(x, y, z, state);
-        NbtCompound nbt = new NbtCompound();
+        CompoundTag block = block(x, y, z, state);
+        CompoundTag nbt = new CompoundTag();
         nbt.putString("id", "minecraft:jigsaw");
         nbt.putString("name", nameAndTarget);
         nbt.putString("target", nameAndTarget);
@@ -125,34 +123,34 @@ public final class PlotGenerator {
         return block;
     }
 
-    private static NbtList ints(int... values) {
-        NbtList list = new NbtList();
+    private static ListTag ints(int... values) {
+        ListTag list = new ListTag();
         for (int value : values) {
-            list.add(net.minecraft.nbt.NbtInt.of(value));
+            list.add(net.minecraft.nbt.IntTag.valueOf(value));
         }
         return list;
     }
 
     /// The block state list of a structure file, one entry per distinct state, referenced by index.
     private static final class Palette {
-        private final List<NbtCompound> states = new ArrayList<>();
+        private final List<CompoundTag> states = new ArrayList<>();
 
         int of(String block) {
-            NbtCompound state = new NbtCompound();
+            CompoundTag state = new CompoundTag();
             state.putString("Name", block);
             return add(state);
         }
 
         int of(String block, String property, String value) {
-            NbtCompound state = new NbtCompound();
+            CompoundTag state = new CompoundTag();
             state.putString("Name", block);
-            NbtCompound properties = new NbtCompound();
+            CompoundTag properties = new CompoundTag();
             properties.putString(property, value);
             state.put("Properties", properties);
             return add(state);
         }
 
-        private int add(NbtCompound state) {
+        private int add(CompoundTag state) {
             int index = states.indexOf(state);
             if (index >= 0) {
                 return index;
@@ -161,8 +159,8 @@ public final class PlotGenerator {
             return states.size() - 1;
         }
 
-        NbtList toNbt() {
-            NbtList list = new NbtList();
+        ListTag toNbt() {
+            ListTag list = new ListTag();
             states.forEach(list::add);
             return list;
         }

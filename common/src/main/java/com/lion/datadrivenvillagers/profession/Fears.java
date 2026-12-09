@@ -2,11 +2,9 @@ package com.lion.datadrivenvillagers.profession;
 
 import com.google.gson.JsonObject;
 import com.lion.datadrivenvillagers.DefinitionParseException;
-
-import net.minecraft.util.Identifier;
-
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.resources.Identifier;
 
 /// What a profession runs from on sight. `flees_from` adds to vanilla's list, `flees_only_from`
 /// replaces it (empty means fears nothing on sight; panic when hurt comes from another sensor and
