@@ -82,14 +82,14 @@ publishMods {
 		file project(":fabric")
 		modLoaders.add("fabric")
 		requires { slug = "fabric-api" }
-		requires { slug = "villagerstradingplus" }
+		optional { slug = "villagerstradingplus" }
 	}
 
 	curseforge("curseforgeNeoForge") {
 		from cfOptions
 		file project(":neoforge")
 		modLoaders.add("neoforge")
-		requires { slug = "villagerstradingplus" }
+		optional { slug = "villagerstradingplus" }
 	}
 
 	// One Modrinth version per loader, so the version number carries the loader.
@@ -100,7 +100,7 @@ publishMods {
 		displayName = "DataDrivenVillagers ${rootProject.mod_version} for MC ${rootProject.minecraft_version} (Fabric)"
 		modLoaders.add("fabric")
 		requires { slug = "fabric-api" }
-		requires { slug = "villagerstradingplus" }
+		optional { slug = "villagerstradingplus" }
 	}
 
 	modrinth("modrinthNeoForge") {
@@ -109,7 +109,7 @@ publishMods {
 		version = "${project.version}-neoforge"
 		displayName = "DataDrivenVillagers ${rootProject.mod_version} for MC ${rootProject.minecraft_version} (NeoForge)"
 		modLoaders.add("neoforge")
-		requires { slug = "villagerstradingplus" }
+		optional { slug = "villagerstradingplus" }
 	}
 
 	github {
