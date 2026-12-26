@@ -24,6 +24,7 @@ final class NaturalBlocks {
             id("amethyst_cluster"), id("pointed_dripstone"), id("moss_carpet"), id("glowstone"), id("shroomlight"),
             id("cactus"), id("bamboo"), id("chorus_plant"),
             id("magma_block"), id("soul_sand"), id("soul_soil"),
+            id("sulfur"), id("potent_sulfur"), id("sulfur_spike"), id("cinnabar"),
             id("oak_log"), id("spruce_log"), id("birch_log"), id("jungle_log"), id("acacia_log"),
             id("dark_oak_log"), id("mangrove_log"), id("cherry_log"), id("crimson_stem"), id("warped_stem"),
             id("oak_leaves"), id("spruce_leaves"), id("birch_leaves"), id("jungle_leaves"),

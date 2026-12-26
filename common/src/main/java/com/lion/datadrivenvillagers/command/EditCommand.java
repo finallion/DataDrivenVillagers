@@ -12,6 +12,7 @@ import com.lion.datadrivenvillagers.network.EditorSavePayload;
 import com.lion.datadrivenvillagers.network.EditorTradesPayload;
 import com.lion.datadrivenvillagers.network.LookSync;
 import com.lion.datadrivenvillagers.platform.Network;
+import com.lion.datadrivenvillagers.platform.PlatformInfo;
 import com.lion.datadrivenvillagers.profession.ProfessionDefinition;
 import com.lion.datadrivenvillagers.profession.ProfessionLoader;
 import com.lion.datadrivenvillagers.profession.ProfessionParser;
@@ -277,6 +278,8 @@ public final class EditCommand {
     /// The world datapack the trades button writes into; one pack shared by every profession, not one per use.
     private static final String TRADES_PACK = "ddv_trades";
 
+    private static final String VTP_MOD_ID = "villagertradingplus";
+
     /// Writes the VillagerTradingPlus starting file for this profession into the world's own datapacks.
     public static void trades(ServerPlayer player, EditorTradesPayload payload) {
         if (!WriteAccess.allowed(player)) {
@@ -381,7 +384,12 @@ public final class EditCommand {
     }
 
     private static void tradesNotes(RegistryAccess registries, ProfessionDefinition definition, List<Note> notes) {
+        if (!PlatformInfo.isLoaded(VTP_MOD_ID)) {
+            notes.add(EditorResultPayload.warn("VillagersTradingPlus is not installed - nothing reads this file yet."));
+        }
+
         int total = knownTrades(registries, definition);
+
         if (total > 0) {
             notes.add(EditorResultPayload.warn("The game already knows " + total + " trade(s) for "
                     + definition.target() + (definition.target().getNamespace().equals("minecraft")

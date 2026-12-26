@@ -17,6 +17,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
@@ -50,19 +51,21 @@ public final class RuntimeTextures {
             return Optional.empty();
         }
 
-        // The parser holds the name to a plain file name; this is the second lock on the same door.
-        Optional<Path> png = ConfigFiles.resolveInside(folder, file.get());
         Identifier id = definition.vanillaTextureId(entityType);
 
         return ensure(id, () -> {
+            Optional<Path> png = ConfigFiles.resolveInside(folder, file.get());
+
             if (png.isEmpty()) {
                 throw new IOException("\"" + file.get() + "\" is not a file name inside " + folder);
             }
+
             if (!Files.isRegularFile(png.get())) {
                 throw new IOException("no such file");
             }
+
             return Files.newInputStream(png.get());
-        }, png.map(Path::toString).orElse(file.get()) + " for " + definition.id(), false) ? Optional.of(id) : Optional.empty();
+        }, () -> ConfigFiles.resolveInside(folder, file.get()).map(Path::toString).orElse(file.get()) + " for " + definition.id(), false) ? Optional.of(id) : Optional.empty();
     }
 
     /// Bytes a server sent, for one entity type.
@@ -74,7 +77,7 @@ public final class RuntimeTextures {
         }
 
         Identifier id = look.textureId(entityType);
-        return ensure(id, () -> new ByteArrayInputStream(png.get()), "the image the server sent for " + look.definition(), true) ? Optional.of(id) : Optional.empty();
+        return ensure(id, () -> new ByteArrayInputStream(png.get()), () -> "the image the server sent for " + look.definition(), true) ? Optional.of(id) : Optional.empty();
     }
 
     /// Queued to the render thread, since the texture manager only lives there.
@@ -95,7 +98,7 @@ public final class RuntimeTextures {
         InputStream open() throws IOException;
     }
 
-    private static boolean ensure(Identifier id, Source source, String what, boolean synced) {
+    private static boolean ensure(Identifier id, Source source, Supplier<String> what, boolean synced) {
         if (generation != DataDrivenVillagers.generation() || syncedGeneration != SyncedLooks.generation()) {
             generation = DataDrivenVillagers.generation();
             syncedGeneration = SyncedLooks.generation();
@@ -126,7 +129,7 @@ public final class RuntimeTextures {
         SYNCED.clear();
     }
 
-    private static boolean register(Identifier id, Source source, String what, boolean synced) {
+    private static boolean register(Identifier id, Source source, Supplier<String> what, boolean synced) {
         try (InputStream in = new BufferedInputStream(source.open())) {
             // Header first: server images are untrusted, and the decoder allocates width times height blindly.
             in.mark(PngHeader.LENGTH * 2);
@@ -134,7 +137,7 @@ public final class RuntimeTextures {
             in.reset();
             Optional<String> rejected = PngHeader.rejection(head);
             if (rejected.isPresent()) {
-                DataDrivenVillagers.LOGGER.error("Refusing texture {}: {}", what, rejected.get());
+                DataDrivenVillagers.LOGGER.error("Refusing texture {}: {}", what.get(), rejected.get());
                 return false;
             }
 
@@ -149,7 +152,7 @@ public final class RuntimeTextures {
             }
             return true;
         } catch (IOException e) {
-            DataDrivenVillagers.LOGGER.error("Could not read texture {}: {}", what, e.getMessage());
+            DataDrivenVillagers.LOGGER.error("Could not read texture {}: {}", what.get(), e.getMessage());
             return false;
         }
     }

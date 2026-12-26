@@ -43,7 +43,7 @@ side = "BOTH"
 # Loaded after it so it sees our professions.
 [[dependencies.datadrivenvillagers]]
 modId = "villagertradingplus"
-type = "required"
+type = "optional"
 versionRange = "[1.0.0,)"
 ordering = "AFTER"
 side = "BOTH"
