@@ -24,12 +24,14 @@ final class NaturalBlocks {
             id("amethyst_cluster"), id("pointed_dripstone"), id("moss_carpet"), id("glowstone"), id("shroomlight"),
             id("cactus"), id("bamboo"), id("chorus_plant"),
             id("magma_block"), id("soul_sand"), id("soul_soil"),
+            id("sulfur"), id("potent_sulfur"), id("sulfur_spike"), id("cinnabar"),
             id("oak_log"), id("spruce_log"), id("birch_log"), id("jungle_log"), id("acacia_log"),
             id("dark_oak_log"), id("mangrove_log"), id("cherry_log"), id("crimson_stem"), id("warped_stem"),
             id("oak_leaves"), id("spruce_leaves"), id("birch_leaves"), id("jungle_leaves"),
             id("acacia_leaves"), id("dark_oak_leaves"), id("mangrove_leaves"), id("cherry_leaves"),
             id("azalea_leaves"), id("flowering_azalea_leaves"),
             id("pale_oak_log"), id("pale_oak_leaves"), id("pale_moss_block"), id("pale_moss_carpet"),
+            id("poplar_log"), id("orange_poplar_leaves"), id("red_poplar_leaves"), id("yellow_poplar_leaves"),
             id("nether_wart_block"), id("warped_wart_block"), id("crimson_nylium"), id("warped_nylium"),
             id("mangrove_roots"), id("muddy_mangrove_roots"),
             id("coal_ore"), id("deepslate_coal_ore"), id("iron_ore"), id("deepslate_iron_ore"),
@@ -39,7 +41,7 @@ final class NaturalBlocks {
             id("nether_quartz_ore"), id("nether_gold_ore"), id("ancient_debris"),
             id("raw_iron_block"), id("raw_copper_block"),
             id("infested_stone"), id("infested_deepslate"),
-            id("brown_mushroom_block"), id("red_mushroom_block"), id("mushroom_stem"),
+            id("brown_mushroom_block"), id("red_mushroom_block"), id("mushroom_stem"), id("shelf_mushroom"),
             id("tube_coral_block"), id("brain_coral_block"), id("bubble_coral_block"), id("fire_coral_block"),
             id("horn_coral_block"));
 

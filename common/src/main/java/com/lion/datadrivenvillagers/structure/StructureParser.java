@@ -5,6 +5,7 @@ import com.lion.datadrivenvillagers.ConfigFiles;
 import com.lion.datadrivenvillagers.DataDrivenVillagers;
 import com.lion.datadrivenvillagers.DefinitionParseException;
 import com.lion.datadrivenvillagers.JsonFields;
+import com.lion.datadrivenvillagers.RenamedIds;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -34,7 +35,9 @@ public final class StructureParser {
 
         Optional<String> file = JsonFields.optionalString(root, "structure");
         Optional<Identifier> workstation =
-                JsonFields.optionalString(root, "workstation").map(JsonFields::identifier);
+                JsonFields.optionalString(root, "workstation")
+                        .map(JsonFields::identifier)
+                        .map(RenamedIds::blockOrItem);
         if (file.isPresent() && workstation.isPresent()) {
             throw new DefinitionParseException("\"structure\" names a saved building and \"workstation\" "
                     + "asks for a generated one; a file says one or the other");

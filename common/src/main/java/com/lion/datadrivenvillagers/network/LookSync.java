@@ -21,7 +21,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -149,15 +148,10 @@ public final class LookSync {
 
     /// Empty once the file holds more than `limit` bytes.
     private static Optional<byte[]> readUpTo(Path file, int limit) throws IOException {
-        byte[] buffer = new byte[limit + 1];
-        int total = 0;
         try (InputStream in = Files.newInputStream(file)) {
-            int read;
-            while (total < buffer.length && (read = in.read(buffer, total, buffer.length - total)) != -1) {
-                total += read;
-            }
+            byte[] bytes = in.readNBytes(limit + 1);
+            return bytes.length > limit ? Optional.empty() : Optional.of(bytes);
         }
-        return total > limit ? Optional.empty() : Optional.of(Arrays.copyOf(buffer, total));
     }
 
     /// @return how many looks were sent, the begin packet not counted
