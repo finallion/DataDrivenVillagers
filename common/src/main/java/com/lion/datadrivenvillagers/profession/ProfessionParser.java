@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.lion.datadrivenvillagers.DataDrivenVillagers;
 import com.lion.datadrivenvillagers.DefinitionParseException;
 import com.lion.datadrivenvillagers.JsonFields;
+import com.lion.datadrivenvillagers.RenamedIds;
 
 import net.minecraft.util.Identifier;
 
@@ -29,8 +30,8 @@ public final class ProfessionParser {
                 JsonFields.optionalString(root, "overrides").map(JsonFields::identifier);
 
         // "workstation" creates a job site, "add_workstations" extends an existing one; never both.
-        List<Identifier> workstations = JsonFields.identifiers(root, "workstation", !overrides.isPresent());
-        List<Identifier> addWorkstations = JsonFields.identifiers(root, "add_workstations", false);
+        List<Identifier> workstations = RenamedIds.blocksOrItems(JsonFields.identifiers(root, "workstation", !overrides.isPresent()));
+        List<Identifier> addWorkstations = RenamedIds.blocksOrItems(JsonFields.identifiers(root, "add_workstations", false));
         boolean allowNaturalBlock = JsonFields.optionalBoolean(root, "allow_natural_block", false);
 
         if (overrides.isPresent() && !workstations.isEmpty()) {
@@ -68,8 +69,8 @@ public final class ProfessionParser {
         Optional<Double> health = JsonFields.positiveDouble(root, "health");
         List<Identifier> villages = JsonFields.identifiers(root, "villages", false);
 
-        List<Identifier> gatherable = JsonFields.identifiers(root, "gatherable_items", false);
-        List<Identifier> secondarySites = JsonFields.identifiers(root, "secondary_job_sites", false);
+        List<Identifier> gatherable = RenamedIds.blocksOrItems(JsonFields.identifiers(root, "gatherable_items", false));
+        List<Identifier> secondarySites = RenamedIds.blocksOrItems(JsonFields.identifiers(root, "secondary_job_sites", false));
         int ticketCount = JsonFields.positiveInt(root, "ticket_count", DEFAULT_TICKET_COUNT);
         int searchDistance = JsonFields.positiveInt(root, "search_distance", DEFAULT_SEARCH_DISTANCE);
         if (workBehaviour == WorkBehaviour.FARM && overrides.isPresent()

@@ -396,6 +396,8 @@ public final class ProfessionEditorScreen extends Screen {
         }
         widget.setEditableColor(problem.isEmpty() ? FIELD_OK : BAD);
         label.setMessage(labelText(spec.label(), problem.isEmpty() ? LABEL : BAD));
+        // setMessage resizes the label to its text, which moves the field.
+        label.setWidth(LABEL_WIDTH);
         label.setTooltip(Tooltip.of(Text.literal(problem.isEmpty() ? spec.help() : problem + "\n\n" + spec.help())));
     }
 

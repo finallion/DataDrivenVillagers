@@ -6,7 +6,7 @@ trades.
 
 No Java, no fork, no resource pack required.
 
-- Minecraft 1.21.8, Fabric and NeoForge
+- Minecraft 1.21.11, Fabric and NeoForge
 - Fabric additionally needs Fabric API
 
 ## Quick start
@@ -204,9 +204,9 @@ faster healing. The villager attacks in every activity except while it sleeps, s
 `night` plan fights at night.
 
 **`villages`** allows the job only for villagers of the listed types: `plains`, `desert`, `savanna`,
-`snowy`, `taiga`, `jungle`, `swamp`, or a type of your own from the `types` folder. A villager of
-another type ignores the block and looks for a different job. `/ddv why <profession>` lists the
-allowed types.
+`snow`, `taiga`, `jungle`, `swamp`, or a type of your own from the `types` folder, written as
+`datadrivenvillagers:<file name>`. A villager of another type ignores the block and looks for a
+different job. `/ddv why <profession>` lists the allowed types.
 
 ```json
 "villages": ["desert", "savanna"]

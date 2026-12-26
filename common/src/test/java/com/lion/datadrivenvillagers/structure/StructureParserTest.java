@@ -100,6 +100,27 @@ class StructureParserTest {
         assertEquals("datadrivenvillagers:bakery/plains", definition.firstTemplateId().toString());
     }
 
+    @Test
+    void readsTheOldChainIdAsIronChain() {
+        assertEquals("minecraft:iron_chain", parse("chainer", """
+                { "workstation": "minecraft:chain" }
+                """).workstation().orElseThrow().toString());
+    }
+
+    @Test
+    void readsTheOldGrassIdAsShortGrass() {
+        assertEquals("minecraft:short_grass", parse("meadow", """
+                { "workstation": "minecraft:grass" }
+                """).workstation().orElseThrow().toString());
+    }
+
+    @Test
+    void leavesAnUnrelatedWorkstationUntouched() {
+        assertEquals("minecraft:campfire", parse("fire", """
+                { "workstation": "minecraft:campfire" }
+                """).workstation().orElseThrow().toString());
+    }
+
     /// One field, one meaning, the rule every format in this mod follows.
     @Test
     void rejectsAFileAndAWorkstationTogether() {

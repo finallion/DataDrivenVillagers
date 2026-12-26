@@ -212,6 +212,33 @@ class ProfessionParserTest {
     }
 
     @Test
+    void readsTheOldChainIdAsIronChain() {
+        ProfessionDefinition definition = parse("chainer", """
+                { "workstation": "minecraft:chain", "gatherable_items": ["minecraft:chain"] }
+                """);
+
+        assertEquals("minecraft:iron_chain", definition.workstations().get(0).toString());
+        assertEquals("minecraft:iron_chain", definition.gatherable().get(0).toString());
+    }
+
+    @Test
+    void readsTheOldGrassAndScuteIdsAsTheirNewNames() {
+        ProfessionDefinition definition = parse("keeper", """
+                { "workstation": "minecraft:grass", "gatherable_items": ["minecraft:scute"] }
+                """);
+
+        assertEquals("minecraft:short_grass", definition.workstations().get(0).toString());
+        assertEquals("minecraft:turtle_scute", definition.gatherable().get(0).toString());
+    }
+
+    @Test
+    void leavesAnUnrelatedIdUntouched() {
+        assertEquals("minecraft:smoker", parse("plain", """
+                { "workstation": "minecraft:smoker" }
+                """).workstations().get(0).toString());
+    }
+
+    @Test
     void allowNaturalBlockDefaultsToFalse() {
         assertFalse(parse("x", """
                 { "workstation": "minecraft:smoker" }

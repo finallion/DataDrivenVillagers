@@ -1,5 +1,6 @@
 package com.lion.datadrivenvillagers.client.editor;
 
+import com.lion.datadrivenvillagers.RenamedIds;
 import com.lion.datadrivenvillagers.mixin.PointOfInterestTypesAccessor;
 import com.lion.datadrivenvillagers.profession.Attack;
 import com.lion.datadrivenvillagers.profession.EntityRange;
@@ -247,7 +248,7 @@ public final class EditorFields {
     /// True for an id absent from the block registry, so the screen can flag it before save does.
     public static boolean unknownBlock(String blockId) {
         Identifier id = Identifier.tryParse(blockId.trim());
-        return id == null || Registries.BLOCK.getOptionalValue(id).isEmpty();
+        return id == null || Registries.BLOCK.getOptionalValue(RenamedIds.blockOrItem(id)).isEmpty();
     }
 
     /// Dropped when a world is left, because what is free depends on what that world had registered.
